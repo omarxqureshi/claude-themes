@@ -9,9 +9,9 @@ const END_ZONE = 50
 const YARDS = WIDTH - END_ZONE * 2
 
 /** What a theme can ask to have drawn above the message box. */
-export type StripLook = 'football'
+export type StripLook = 'football' | 'bridge'
 
-export function isFootball(strip: string | undefined): strip is StripLook {
+export function isFootball(strip: string | undefined): strip is 'football' {
   return strip === 'football'
 }
 
@@ -24,15 +24,15 @@ export function progress(steps: readonly Step[]): number {
 
 /** What a call of the app's plan tool carries. */
 export type Play = {
-  items?: readonly { status: Step }[]
+  items?: readonly { status: Step; content?: string }[]
   advance?: boolean
   done?: readonly number[]
   start?: number
 }
 
-/** The drive after a call of the plan tool: a new list, or a move along it. */
-export function run(drive: Drive, play: Play): Drive {
-  let steps = play.items ? play.items.map(item => item.status) : [...drive.steps]
+/** The steps after a call of the plan tool: a new list, or a move along it. */
+export function moveSteps(before: readonly Step[], play: Play): Step[] {
+  let steps = play.items ? play.items.map(item => item.status) : [...before]
   const finish = (step: Step): Step => (step === 'in_progress' ? 'completed' : step)
 
   if (play.advance === true) {
@@ -51,8 +51,11 @@ export function run(drive: Drive, play: Play): Drive {
     steps[play.start - 1] = 'in_progress'
   }
 
-  return advance(drive, steps)
+  return steps
 }
+
+/** The drive after a call of the plan tool. */
+export const run = (drive: Drive, play: Play): Drive => advance(drive, moveSteps(drive.steps, play))
 
 /** The drive with its steps moved on. Finishing the last one is a touchdown. */
 function advance(drive: Drive, steps: Step[]): Drive {

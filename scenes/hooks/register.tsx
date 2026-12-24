@@ -2,6 +2,19 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import {
+  answeredBridge,
+  describeBridge,
+  drawBridge,
+  failBridge,
+  finishBridge,
+  isBridge,
+  movesFor,
+  NO_BRIDGE,
+  restartBridge,
+  runBridge,
+  settleBridge,
+} from './bridge'
+import {
   answered,
   describe,
   drawField,
@@ -19,7 +32,7 @@ import {
   waitFor,
 } from './football'
 import type { Play } from './football'
-import type { Drive } from '../types'
+import type { Bridge, Drive } from '../types'
 import {
   choices,
   currentId,
@@ -47,6 +60,8 @@ const FOLLOW_MS = 3000
 const drive = atom({ plugin: 'scenes', key: 'drive' } as const, EMPTY)
 const strip = atom({ plugin: 'scenes', key: 'strip' } as const, '')
 const demo = atom({ plugin: 'scenes', key: 'demo' } as const, null as Drive | null)
+const bridge = atom({ plugin: 'scenes', key: 'bridge' } as const, NO_BRIDGE)
+const bridgeDemo = atom({ plugin: 'scenes', key: 'bridgeDemo' } as const, null as Bridge | null)
 // For a scene that a shader moves. Only the rain rests: the snow of Packers doesn't use these yet.
 const motion = atom({ plugin: 'scenes', key: 'motion' } as const, '')
 const isFront = atom({ plugin: 'scenes', key: 'isFront' } as const, true)
@@ -199,6 +214,7 @@ async function choose($: EngineInterface, typed: string, ids: readonly string[])
 
 // Only the last play's timer counts, so an old one can't end a new play early.
 let plays = 0
+let sweeps = 0
 let demos = 0
 
 /** Changes the drive. A touchdown or a falling flag is over by itself soon after. */
@@ -222,6 +238,27 @@ async function play($: EngineInterface, change: (now: Drive) => Drive): Promise<
   }
 }
 
+/** Changes the bridge. Once the change has played out, a drawing with no motion in it takes over. */
+async function light($: EngineInterface, change: (now: Bridge) => Bridge): Promise<void> {
+  let after = NO_BRIDGE
+  let isNew = false
+  await update($, bridge, now => {
+    after = change(now)
+    isNew = after !== now
+
+    return after
+  })
+  if (isNew && after.isMoving === true) {
+    sweeps += 1
+    const mine = sweeps
+    $.clock.after(movesFor(after) + 100, () => {
+      if (mine === sweeps) {
+        void update($, bridge, settleBridge)
+      }
+    })
+  }
+}
+
 const DEMOS: Record<string, { drive: Drive; ms: number; text: string }> = {
   flag: {
     drive: throwFlag({ steps: ['completed', 'completed', 'in_progress', 'pending'], from: 0.5 }),
@@ -238,6 +275,73 @@ const DEMOS: Record<string, { drive: Drive; ms: number; text: string }> = {
     ms: TOUCHDOWN_MS + 100,
     text: 'Playing the touchdown on the strip.',
   },
+}
+
+const DEMO_STEPS = ['Read the schedule loader', 'Skip byes in the record', 'Add a test for a bye week', 'Run the tests']
+/** The made-up steps with this many done. */
+const demoAt = (done: number): Bridge =>
+  settleBridge(runBridge(NO_BRIDGE, { items: DEMO_STEPS.map((content, i) => ({ content, status: i < done ? 'completed' : i === done ? 'in_progress' : 'pending' })) }))
+
+type BridgeShot = { bridge: Bridge; ms: number }
+const BRIDGE_DEMOS: Record<string, { shots: BridgeShot[]; text: string }> = {
+  working: {
+    shots: [
+      { bridge: demoAt(0), ms: 1200 },
+      ...[0, 1, 2].map(done => ({ bridge: runBridge(demoAt(done), { advance: true }), ms: 2200 })),
+    ],
+    text: 'Playing four made-up steps, with the light moving along as each one is done.',
+  },
+  finished: {
+    shots: [{ bridge: runBridge(demoAt(3), { advance: true }), ms: 5500 }],
+    text: 'Playing the finish: everything lit, and the middle tower glows, then settles.',
+  },
+  failed: {
+    shots: [{ bridge: failBridge(demoAt(2)), ms: 7500 }],
+    text: 'Showing a failure. This one clears by itself. A real one stays until your next message.',
+  },
+}
+
+/** Shows one of the bridge's demos, or all of them in turn, and then the real bridge again. */
+async function showBridgeDemo($: EngineInterface, name: string | undefined): Promise<string> {
+  const one = name === undefined ? undefined : BRIDGE_DEMOS[name]
+  const shots = one ? [...one.shots] : Object.values(BRIDGE_DEMOS).flatMap(each => each.shots)
+  demos += 1
+  const mine = demos
+  const next = async (): Promise<void> => {
+    if (mine !== demos) {
+      return
+    }
+    const shot = shots.shift()
+    if (shot === undefined) {
+      // At rest, so the real one doesn't play its last change again.
+      await update($, bridge, settleBridge)
+    }
+    await update($, bridgeDemo, () => shot?.bridge ?? null)
+    if (shot !== undefined) {
+      $.clock.after(shot.ms, () => void next())
+    }
+  }
+  // Clears a preview still on the strip, so the same one can play from its start.
+  await update($, bridgeDemo, () => null)
+  await next()
+
+  return one?.text ?? 'Playing working, finished and failed on the strip, one after the other.'
+}
+
+/** Plays a preview on the strip in use, if it has the one asked for. */
+async function preview($: EngineInterface, name: string | undefined): Promise<string> {
+  const look = active?.file.strip
+  if (isFootball(look) && (name === undefined || name in DEMOS)) {
+    return showDemo($, name)
+  }
+  if (isBridge(look) && (name === undefined || name in BRIDGE_DEMOS)) {
+    return showBridgeDemo($, name)
+  }
+  const names = isFootball(look) ? Object.keys(DEMOS) : isBridge(look) ? Object.keys(BRIDGE_DEMOS) : []
+
+  return names.length === 0
+    ? 'The preview needs a theme with a strip, such as Packers or Rainy City. Turn one on, then type /scene preview.'
+    : `${title(active?.id ?? '')} has no preview called "${name}". Type /scene preview and one of these: ${names.join(', ')}.`
 }
 
 /** Shows one of the demos, or all of them in turn, and then the real drive again. */
@@ -281,6 +385,8 @@ export const register: Register = on => {
     }
     // A preview cut off by a restart would otherwise stay.
     await update($, demo, () => null)
+    await update($, bridgeDemo, () => null)
+    await update($, bridge, settleBridge)
     // So would a whistle for a box that is gone.
     await update($, drive, now => (now.wait === 'box' ? waitFor(now, undefined) : now))
 
@@ -304,15 +410,10 @@ export const register: Register = on => {
 
   on('command.run', { command: 'scene' }, async ($, e) => {
     const typed = e.args.trim()
-    const asked = /^preview(?:\s+(touchdown|flag|whistle))?$/i.exec(typed)
+    const asked = /^preview(?:\s+(touchdown|flag|whistle|working|finished|failed))?$/i.exec(typed)
 
     if (asked !== null) {
-      return {
-        text:
-          isFootball(active?.file.strip)
-            ? await showDemo($, asked[1]?.toLowerCase())
-            : 'The preview needs a theme with a football strip, such as Packers. Turn it on, then type /scene preview.',
-      }
+      return { text: await preview($, asked[1]?.toLowerCase()) }
     }
 
     const ids = await themes($)
@@ -381,14 +482,24 @@ export const register: Register = on => {
     return {}
   })
 
-  // The football strip. Each hook steps aside unless the theme in use has one.
+  // The strip. Each hook steps aside unless the theme in use has one.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const look = await read($, strip)
 
-    if (e.surface !== 'desktop' || e.props.hasSurvey || !isFootball(look)) {
+    if (e.surface !== 'desktop' || e.props.hasSurvey || !(isFootball(look) || isBridge(look))) {
       return next(e)
     }
     const { Svg } = $.ui.resolve(e)
+
+    if (isBridge(look)) {
+      const mine = await read($, bridge)
+      const shown = (await read($, bridgeDemo)) ?? mine
+      const isWorking = e.props.isWorking
+      // The red bulb rests with the rain. Asked for only while there is one, so nothing else redraws the strip.
+      const isResting = shown.failedAt !== undefined && (!(await read($, isFront)) || (await read($, isIdle)))
+
+      return <Svg source={drawBridge(shown, { isWorking, isResting })} alt={describeBridge(shown, isWorking)} />
+    }
     // Both are read each time, so the strip follows either one.
     const real = await read($, drive)
     const now = (await read($, demo)) ?? real
@@ -401,6 +512,9 @@ export const register: Register = on => {
     if (isFootball(active?.file.strip) && e.agentId === undefined) {
       await update($, drive, now => (progress(now.steps) === 1 ? restart(now) : now))
     }
+    if (isBridge(active?.file.strip) && e.agentId === undefined) {
+      await update($, bridge, restartBridge)
+    }
 
     return next(e)
   })
@@ -408,19 +522,27 @@ export const register: Register = on => {
   on('tool.call', { tool: PLAN_TOOL }, async ($, e, next) => {
     const ran = await next(e)
 
-    if (isFootball(active?.file.strip) && e.agentId === undefined && ran.deny === undefined && ran.isError !== true) {
-      await play($, now => run(now, e as Play))
+    if (e.agentId === undefined && ran.deny === undefined && ran.isError !== true) {
+      if (isFootball(active?.file.strip)) {
+        await play($, now => run(now, e as Play))
+      } else if (isBridge(active?.file.strip)) {
+        await light($, now => runBridge(now, e as Play))
+      }
     }
 
     return ran
   })
 
-  // A flag for any call of the main conversation that fails. A question you close is no failure.
+  // Any call of the main conversation that fails drops a flag, or lights the red bulb. A question you close is no failure.
   on('tool.call', async ($, e, next) => {
     const ran = await next(e)
 
-    if (isFootball(active?.file.strip) && e.agentId === undefined && ran.isError === true && e.tool !== 'AskUserQuestion' && !STOPPED.test(ran.text ?? '')) {
-      await play($, throwFlag)
+    if (e.agentId === undefined && ran.isError === true && e.tool !== 'AskUserQuestion' && !STOPPED.test(ran.text ?? '')) {
+      if (isFootball(active?.file.strip)) {
+        await play($, throwFlag)
+      } else if (isBridge(active?.file.strip)) {
+        await light($, failBridge)
+      }
     }
 
     return ran
@@ -439,11 +561,12 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // Your next message picks it up. A command such as /scene is not a message.
+  // Your next message picks it up, or puts the bulb out. A command such as /scene is not a message.
   on('prompt.submit', async ($, e, next) => {
     await stir($)
     if (e.isMeta !== true && e.command === undefined && YOURS.includes(e.origin.kind)) {
       await update($, drive, answered)
+      await update($, bridge, answeredBridge)
     }
 
     return next(e)
@@ -457,6 +580,13 @@ export const register: Register = on => {
         await update($, drive, now => waitFor(now, endsWithQuestion(e.answer) ? 'question' : undefined))
       } else if (e.reason === 'error') {
         await play($, throwFlag)
+      }
+    }
+    if (isBridge(active?.file.strip) && e.agentId === undefined) {
+      if (e.reason === 'answer') {
+        await light($, finishBridge)
+      } else if (e.reason === 'error') {
+        await light($, failBridge)
       }
     }
 

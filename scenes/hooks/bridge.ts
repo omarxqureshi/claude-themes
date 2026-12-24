@@ -1,28 +1,99 @@
-/**
- * The Rainy City strip: a lit bridge in front of the skyline at dusk. The bulbs on
- * its cables and the windows behind it come on together, from left to right, as
- * the steps are finished.
- *
- * Only the still drawing so far. Nothing here is used by the switcher yet.
- */
+import type { Bridge, Step } from '../types'
+import { moveSteps, progress } from './football'
+import type { Play } from './football'
 
-const WIDTH = 816
-export const BRIDGE_HEIGHT = 52
+// The Rainy City strip: a stone-towered bridge in front of the skyline, over dark
+// water. The bulbs on its cables and the windows behind it come on together, from
+// left to right, as the steps are finished.
+//
+// It moves only while something has just changed, and then a drawing with no
+// motion in it takes over. The one thing that goes on is the red bulb.
+
+const WIDTH = 826
+export const BRIDGE_HEIGHT = 56
 const HEIGHT = BRIDGE_HEIGHT
-/** Where the city stands, where the road runs, and where the bridge ends. */
-const GROUND = 38
-const DECK = 33
+/** Where the road runs, where the city meets the water, and where the bridge is gone into the dark. */
+const DECK = 36
+const SHORE = 42
 const END = 640
-/** The two towers of the bridge, and the tall building between them. */
-const TOWERS = [178, 462] as const
+const TOWERS = [186, 464] as const
 const TOWER_TOP = 8
 const MIDDLE = (TOWERS[0] + TOWERS[1]) / 2
 /** Half the width of the soft edge of the sweep. */
-const EDGE = 26
+const EDGE = 34
+/** How bright the lights stay where something failed. */
+const DIM = 0.45
+/** What the right side fades into, behind the words. */
+const DARK = '#0c1728'
 
-export type BridgeStep = { name: string; status: 'pending' | 'in_progress' | 'completed' }
-/** `failedAt` is how far along the bridge it was, from 0 to 1, when something failed. */
-export type Bridge = { steps: readonly BridgeStep[]; failedAt?: number }
+export const NO_BRIDGE: Bridge = { steps: [], from: 0 }
+
+/** How long each change moves for, in milliseconds. */
+export const SWEEP_MS = 1000
+export const FINISH_MS = 3200
+export const FAIL_MS = 700
+
+export const isBridge = (strip: string | undefined): boolean => strip === 'bridge'
+
+const statuses = (bridge: Bridge): Step[] => bridge.steps.map(step => step.status)
+const isFinished = (bridge: Bridge): boolean => progress(statuses(bridge)) === 1
+/** Whether it is still where something failed. Once it gets further the lights come back, and only the bulb stays. */
+const isStopped = (bridge: Bridge): boolean => bridge.failedAt === progress(statuses(bridge))
+
+/** How long the drawing moves for before it can be swapped for a still one. */
+export function movesFor(bridge: Bridge): number {
+  return bridge.isMoving !== true ? 0 : isStopped(bridge) ? FAIL_MS : isFinished(bridge) ? FINISH_MS : SWEEP_MS
+}
+
+/** What stays from one change to the next: the red bulb, until your message. */
+const mark = ({ failedAt }: Bridge): Pick<Bridge, 'failedAt'> => (failedAt === undefined ? {} : { failedAt })
+
+/** The bridge with its steps moved on. A list that says nothing new leaves it, and any sweep, alone. */
+function advance(bridge: Bridge, steps: Bridge['steps']): Bridge {
+  if (JSON.stringify(steps) === JSON.stringify(bridge.steps)) {
+    return bridge
+  }
+  const from = progress(statuses(bridge))
+  const at = progress(steps.map(step => step.status))
+
+  return { steps, from, ...mark(bridge), ...(at !== from && { isMoving: true }) }
+}
+
+/** After a call of the app's plan tool, which carries the steps' own names. */
+export function runBridge(bridge: Bridge, play: Play): Bridge {
+  const names = play.items ? play.items.map(item => item.content ?? '') : bridge.steps.map(step => step.name)
+
+  return advance(bridge, moveSteps(statuses(bridge), play).map((status, i) => ({ name: names[i] ?? '', status })))
+}
+
+/** The app checks off the step in hand when a turn ends well. */
+export function finishBridge(bridge: Bridge): Bridge {
+  return bridge.steps.some(step => step.status === 'in_progress')
+    ? advance(bridge, bridge.steps.map(step => (step.status === 'in_progress' ? { ...step, status: 'completed' } : step)))
+    : bridge
+}
+
+/** Something failed: the lights dim where they are. More failures in the same place add nothing. */
+export function failBridge(bridge: Bridge): Bridge {
+  const at = progress(statuses(bridge))
+
+  return bridge.failedAt !== at ? { steps: bridge.steps, from: at, failedAt: at, isMoving: true } : bridge
+}
+
+/** Your message puts out the red bulb and brings the lights back up. */
+export function answeredBridge(bridge: Bridge): Bridge {
+  return bridge.failedAt === undefined ? bridge : { steps: bridge.steps, from: progress(statuses(bridge)) }
+}
+
+/** The bridge once a change has played out, with nothing left to replay. */
+export function settleBridge(bridge: Bridge): Bridge {
+  return { steps: bridge.steps, from: progress(statuses(bridge)), ...mark(bridge) }
+}
+
+/** A finished list is gone with the next turn. */
+export const restartBridge = (bridge: Bridge): Bridge => (isFinished(bridge) ? { ...NO_BRIDGE, ...mark(bridge) } : bridge)
+
+// The drawing.
 
 const n = (value: number) => String(Math.round(value * 10) / 10)
 
@@ -41,13 +112,13 @@ function cable(x: number): number {
   const [left, right] = TOWERS
   const top = TOWER_TOP + 2
   if (x < left) {
-    return DECK - 2 - (DECK - 2 - top) * Math.max(0, (x + 40) / (left + 40)) ** 2
+    return DECK - 2.5 - (DECK - 2.5 - top) * Math.max(0, (x + 70) / (left + 70)) ** 1.8
   }
   if (x > right) {
-    return DECK - 2 - (DECK - 2 - top) * Math.max(0, (END - x) / (END - right)) ** 2
+    return DECK - 2.5 - (DECK - 2.5 - top) * Math.max(0, (END + 10 - x) / (END + 10 - right)) ** 1.8
   }
 
-  return 28 - (28 - top) * ((x - MIDDLE) / (right - MIDDLE)) ** 2
+  return 31 - (31 - top) * ((x - MIDDLE) / (right - MIDDLE)) ** 2
 }
 
 const curve = (() => {
@@ -61,122 +132,174 @@ const curve = (() => {
   return d
 })()
 
-const hangers = Array.from({ length: Math.floor(END / 8) }, (_, i) => 4 + i * 8)
-  .filter(x => TOWERS.every(one => Math.abs(one - x) > 8) && DECK - cable(x) > 2)
+const isClear = (x: number, room: number) => TOWERS.every(one => Math.abs(one - x) > room)
+const hangers = Array.from({ length: Math.floor(END / 8) }, (_, i) => 3 + i * 8)
+  .filter(x => isClear(x, 11) && DECK - cable(x) > 3)
   .map(x => `M${x} ${n(cable(x))}V${DECK}`)
   .join('')
+const BULBS = Array.from({ length: Math.floor(END / 15.5) }, (_, i) => Math.round(11 + i * 15.5)).filter(x => isClear(x, 9))
+const bulbs = BULBS.map(x => `M${x} ${n(cable(x))}h0`).join('')
 
-const bulbs = Array.from({ length: Math.floor(END / 14) }, (_, i) => 7 + i * 14)
-  .filter(x => TOWERS.every(one => Math.abs(one - x) > 6))
-  .map(x => `M${x} ${n(cable(x))}h0`)
-  .join('')
+/** The tall building between the towers, which glows at the end. */
+const m = (dx: number) => n(MIDDLE + dx)
+const HALL = `M${m(-14)} ${SHORE}V13H${m(14)}V${SHORE}Z`
+const CROWN = `M${m(-8.5)} 13V9.5H${m(-4.5)}V6H${m(4.5)}V9.5H${m(8.5)}V13Z`
 
-/** The city: lower at the ends, with the tall building in the middle. Its windows are sorted out here too. */
-const { far, near, windows, shine } = (() => {
-  const next = random(29)
+/** Wide dark buildings, a paler row behind them, and their windows. The water under each lit column shines. */
+const { far, near, windows, shine, ripples } = (() => {
+  const next = random(41)
   let far = ''
   let near = ''
   let windows = ''
   let shine = ''
-  const town = (x: number) => Math.exp(-(((x - MIDDLE) / 190) ** 2))
-  for (let x = -6; x < 700; x += 17 + next() * 12) {
-    far += `M${n(x)} ${GROUND}V${n(GROUND - 7 - 15 * town(x) * (0.5 + next() * 0.7))}h${n(18 + next() * 10)}V${GROUND}Z`
-  }
-  for (let x = 2; x < 690; ) {
-    const width = 15 + Math.round(next() * 15)
-    const top = GROUND - 6 - 13 * town(x) * (0.4 + next() * 0.8) - next() * 5
-    if (Math.abs(x + width / 2 - MIDDLE) > 26) {
-      near += `M${n(x)} ${GROUND}V${n(top)}h${width}V${GROUND}Z`
-      for (let y = top + 3; y < GROUND - 1.5; y += 3.6) {
-        for (let at = x + 3; at < x + width - 2; at += 3.7) {
-          if (next() < 0.42) {
-            windows += `M${n(at)} ${n(y)}h1.7`
-          }
+  let ripples = ''
+  const town = (x: number) => Math.exp(-(((x - MIDDLE) / 210) ** 2))
+  const light = (left: number, right: number, top: number, awake: number) => {
+    for (let x = left + 3; x < right - 3.5; x += 5) {
+      for (let y = top + 3.6; y < SHORE - 1.5; y += 4.6) {
+        // The road crosses here.
+        if (next() < awake && Math.abs(y - DECK - 0.6) > 2) {
+          windows += `M${n(x)} ${n(y)}h2.4`
         }
       }
     }
-    x += width + next() * 5
   }
-  for (let x = 5; x < 690; x += 6 + next() * 9) {
-    shine += `M${n(x)} ${n(GROUND + 2.5 + next())}v${n(2 + next() * 6)}`
+  for (let x = -8; x < 720; x += 30 + next() * 26) {
+    far += `M${n(x)} ${SHORE}V${n(SHORE - 9 - 17 * town(x) * (0.45 + next() * 0.65))}h${n(24 + next() * 16)}V${SHORE}Z`
+  }
+  for (let x = 4; x < 720; ) {
+    const width = 20 + Math.round(next() * 18)
+    const top = SHORE - 9 - 15 * town(x) * (0.3 + next() * 0.9) - next() * 6
+    if (x + width < MIDDLE - 19 || x > MIDDLE + 19) {
+      near += `M${n(x)} ${SHORE}V${n(top)}h${width}V${SHORE}Z`
+      light(x, x + width, top, 0.52)
+    }
+    x += width + 1 + next() * 9
+  }
+  light(MIDDLE - 14, MIDDLE + 14, 13, 0.62)
+  for (let x = 6; x < 700; x += 7 + next() * 8) {
+    shine += `M${n(x)} ${n(SHORE + 2.5 + next() * 1.5)}v${n(3.5 + next() * 6)}`
+  }
+  for (let i = 0; i < 26; i += 1) {
+    ripples += `M${n(next() * 690)} ${n(SHORE + 2 + next() * 11)}h${n(14 + next() * 26)}`
   }
 
-  return { far, near, windows, shine }
+  return { far, near, windows, shine, ripples }
 })()
-
-const m = (dx: number) => n(MIDDLE + dx)
-/** The art deco tower: three steps, a crown and a mast. */
-const DECO = `M${m(-17)} ${GROUND}V22H${m(-13)}V14H${m(-8)}V9H${m(-4)}V6H${m(4)}V9H${m(8)}V14H${m(13)}V22H${m(17)}V${GROUND}Z`
-const DECO_WINDOWS = [17, 20.6, 25, 28.6, 32.2].map((y, row) =>
-  (row < 2 ? [-9.6, -5, -0.8, 3.4, 8] : [-13.6, -9.4, -5, -0.8, 3.4, 7.8, 12]).filter((_, i) => (i * 3 + row * 2) % 5 !== 1).map(dx => `M${m(dx)} ${y}h1.7`).join('')).join('')
 
 /** A stone tower with two pointed arches, down to its foot in the water. */
 const stone = (x: number) => [
-  `<path fill-rule="evenodd" d="M${x - 9} ${TOWER_TOP}H${x + 9}V${TOWER_TOP + 3}H${x + 8}V46H${x - 8}V${TOWER_TOP + 3}H${x - 9}Z`,
-  ...[-5.6, 1].map(dx => `M${n(x + dx)} 30.500V17.500Q${n(x + dx)} 14.500 ${n(x + dx + 2.3)} 12.500Q${n(x + dx + 4.6)} 14.500 ${n(x + dx + 4.6)} 17.500V30.500Z`),
-  '"/>',
-].join('').replace(/\.500/g, '.5')
+  `M${x - 10} ${TOWER_TOP}H${x + 10}V${TOWER_TOP + 3}H${x + 9}V50H${x - 9}V${TOWER_TOP + 3}H${x - 10}Z`,
+  ...[-6.4, 1.4].map(dx => `M${n(x + dx)} 33V19Q${n(x + dx)} 15.5 ${n(x + dx + 2.5)} 12.8Q${n(x + dx + 5)} 15.5 ${n(x + dx + 5)} 19V33Z`),
+].join('')
 
 const stop = (at: number, color: string, opacity = 1) => `<stop offset="${n(at * 100)}%" stop-color="${color}"${opacity === 1 ? '' : ` stop-opacity="${opacity}"`}/>`
+const downward = (id: string, stops: string) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${stops}</linearGradient>`
 const safe = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 /** As much of a step's name as there is room for. */
-const LONGEST = 30
+const LONGEST = 32
 const short = (name: string) => (name.length <= LONGEST ? name : `${name.slice(0, LONGEST - 1).trimEnd()}…`)
 
-export function drawBridge({ steps, failedAt }: Bridge): string {
-  const done = steps.filter(step => step.status === 'completed').length
-  const isDone = steps.length > 0 && done === steps.length
+/** The step in hand, or the next one, counted from 1. */
+function current(bridge: Bridge): number {
+  const now = bridge.steps.findIndex(step => step.status === 'in_progress')
+  const next = bridge.steps.findIndex(step => step.status !== 'completed')
+
+  return (now === -1 ? next : now) + 1
+}
+
+/** What the strip says: the step's own name, and how far along it is. */
+function words(bridge: Bridge, isWorking: boolean): [title: string, note: string] {
+  const count = bridge.steps.length
+  const hasFailed = isStopped(bridge)
+  const step = current(bridge)
+
+  if (count === 0) {
+    return bridge.failedAt !== undefined ? ['Something failed', ''] : [isWorking ? 'Working' : 'Ready', '']
+  }
+  if (step === 0) {
+    return hasFailed ? ['Something failed', `${count} of ${count} steps`] : ['All done', `${count} of ${count} steps`]
+  }
+
+  return [bridge.steps[step - 1]?.name || `Step ${step}`, `${hasFailed ? 'Failed at step' : 'Step'} ${step} of ${count}`]
+}
+
+export function describeBridge(bridge: Bridge, isWorking: boolean): string {
+  const [title, note] = words(bridge, isWorking)
+
+  return `Bridge at night. ${title}${note === '' ? '' : `. ${note}`}${bridge.failedAt !== undefined && !isStopped(bridge) ? '. Something failed earlier' : ''}`
+}
+
+/**
+ * `isResting` holds the red bulb lit without blinking, for when nobody is looking.
+ */
+export function drawBridge(bridge: Bridge, { isWorking = false, isResting = false } = {}): string {
+  const { failedAt } = bridge
   const hasFailed = failedAt !== undefined
-  const at = steps.length === 0 ? 0 : done / steps.length
-  // Dark at the start and lit past the end when done, soft edge and all.
-  const front = isDone ? WIDTH + EDGE : at * END
-  const now = steps.findIndex(step => step.status === 'in_progress')
-  const current = steps[now === -1 ? Math.min(done, steps.length - 1) : now]
-  const words = current === undefined
-    ? ''
-    : [
-        '<g font-family="system-ui,sans-serif" text-anchor="end">',
-        `<text x="${WIDTH - 14}" y="24" fill="#eef3fb" font-size="12.500" font-weight="600">${safe(short(current.name))}</text>`,
-        `<text x="${WIDTH - 14}" y="39" fill="#a9b8d0" font-size="10.500">${hasFailed ? 'Something failed' : isDone ? `All ${steps.length} steps done` : `Step ${steps.indexOf(current) + 1} of ${steps.length}`}</text>`,
-        '</g>',
-      ].join('').replace(/\.500/g, '.5')
-  // The red bulb sits on the cable where the light stopped.
-  const spot = hasFailed ? Math.min(END - 10, Math.max(8, failedAt * END)) : 0
+  const isMoving = bridge.isMoving === true
+  const isDim = isStopped(bridge)
+  const isDone = isFinished(bridge) && !isDim
+  const at = progress(statuses(bridge))
+  // Dark at the start, and lit past the end when done, soft edge and all.
+  const place = (part: number) => (part === 0 ? -EDGE : part === 1 ? WIDTH + EDGE : part * END)
+  const front = place(at)
+  const sweep = isMoving && !isDim ? place(bridge.from) - front : 0
+  const [title, note] = words(bridge, isWorking)
+  // The bulb nearest to where the light stopped is the one that turns red.
+  const spot = BULBS.filter(x => x < 560).reduce((best, x) => (Math.abs(x - (failedAt ?? 0) * END) < Math.abs(best - (failedAt ?? 0) * END) ? x : best))
+  const style = [
+    sweep !== 0 ? `.front{animation:front ${SWEEP_MS}ms ease-in-out both}@keyframes front{from{transform:translateX(${n(sweep)}px)}}` : '',
+    isMoving && isDim ? `.lights{animation:dim ${FAIL_MS}ms ease-out both}@keyframes dim{from{opacity:1}}` : '',
+    // Past a failure, the lights come back up as they move on.
+    isMoving && !isDim && bridge.from === failedAt ? `.lights{animation:rise ${SWEEP_MS}ms ease-out both}@keyframes rise{from{opacity:${DIM}}}` : '',
+    // The glow comes up as the light passes, then eases back to where it stays.
+    isMoving && isDone
+      ? `.crown{animation:crown ${FINISH_MS}ms ease-in-out both}@keyframes crown{0%,14%{opacity:0}42%,58%{opacity:1}}.bay{animation:bay ${FINISH_MS}ms ease-in-out both}@keyframes bay{0%,18%{opacity:0}46%,58%{opacity:1}100%{opacity:0}}.cap{animation:cap ${FINISH_MS}ms ease-in-out both}@keyframes cap{0%,14%{opacity:0}38%{opacity:1}}`
+      : '',
+    // Two changes a blink, and nothing in between to draw.
+    hasFailed && !isResting ? '.alarm{animation:alarm 1.8s step-end infinite}@keyframes alarm{0%{opacity:1}60%{opacity:0.12}}' : '',
+  ].join('')
+  const lights = `class="lights"${isDim ? ` opacity="${DIM}"` : ''}`
 
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}">`,
+    style === '' ? '' : `<style>${style}@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>`,
     '<defs>',
     `<clipPath id="card"><rect width="${WIDTH}" height="${HEIGHT}" rx="9"/></clipPath>`,
-    `<linearGradient id="dusk" x1="0" y1="0" x2="0" y2="1">${stop(0, '#13233f')}${stop(0.5, '#29456e')}${stop(0.73, '#4a5380')}</linearGradient>`,
-    `<linearGradient id="bay" x1="0" y1="0" x2="0" y2="1">${stop(0, isDone ? '#3d5480' : '#2b3f66')}${stop(1, isDone ? '#1c2f52' : '#13203a')}</linearGradient>`,
-    `<linearGradient id="close" gradientUnits="userSpaceOnUse" x1="500" y1="0" x2="${END + 10}" y2="0">${stop(0, '#0a1323', 0)}${stop(0.6, '#0a1323', 0.72)}${stop(1, '#0a1323')}</linearGradient>`,
-    `<linearGradient id="front" gradientUnits="userSpaceOnUse" x1="${n(front - EDGE)}" y1="0" x2="${n(front + EDGE)}" y2="0">${stop(0, '#fff')}${stop(1, '#fff', 0)}</linearGradient>`,
-    `<mask id="lit" maskUnits="userSpaceOnUse" x="0" y="0" width="${WIDTH}" height="${HEIGHT}"><rect width="${WIDTH}" height="${HEIGHT}" fill="url(#front)"/></mask>`,
-    `<radialGradient id="crown">${stop(0, '#ffdf94', 0.75)}${stop(0.4, '#ffc766', 0.26)}${stop(1, '#ffc766', 0)}</radialGradient>`,
-    `<radialGradient id="alarm">${stop(0, '#ff4f62', 0.9)}${stop(0.35, '#ff4f62', 0.35)}${stop(1, '#ff4f62', 0)}</radialGradient>`,
+    downward('dusk', stop(0, '#14294a') + stop(0.45, '#1f3f66') + stop(0.75, '#2a4a72')),
+    downward('water', stop(0, '#1d3557') + stop(1, '#101f38')),
+    `<linearGradient id="close" gradientUnits="userSpaceOnUse" x1="470" y1="0" x2="${END + 30}" y2="0">${stop(0, DARK, 0)}${stop(0.45, DARK, 0.4)}${stop(0.8, DARK, 0.9)}${stop(1, DARK)}</linearGradient>`,
+    `<linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="${n(front - EDGE)}" y1="0" x2="${n(front + EDGE)}" y2="0">${stop(0, '#fff')}${stop(1, '#fff', 0)}</linearGradient>`,
+    `<mask id="lit" maskUnits="userSpaceOnUse" x="0" y="0" width="${WIDTH}" height="${HEIGHT}"><rect class="front" x="${-WIDTH * 2}" width="${WIDTH * 5}" height="${HEIGHT}" fill="url(#edge)"/></mask>`,
+    `<radialGradient id="glow">${stop(0, '#ffe3a0', 0.72)}${stop(0.35, '#ffcf7a', 0.32)}${stop(1, '#ffcf7a', 0)}</radialGradient>`,
+    hasFailed ? `<radialGradient id="red">${stop(0, '#ff4f62', 0.85)}${stop(0.35, '#ff4f62', 0.34)}${stop(1, '#ff4f62', 0)}</radialGradient>` : '',
     '</defs>',
     '<g clip-path="url(#card)">',
     `<rect width="${WIDTH}" height="${HEIGHT}" fill="url(#dusk)"/>`,
-    `<path d="${far}" fill="#2c4167"/><path d="${near}" fill="#111d36"/>`,
-    `<rect y="${GROUND}" width="${WIDTH}" height="${HEIGHT - GROUND}" fill="url(#bay)"/>`,
-    isDone ? `<ellipse cx="${MIDDLE}" cy="9" rx="70" ry="26" fill="url(#crown)"/>` : '',
-    `<path d="${DECO}M${m(-0.8)} 6V1H${m(0.8)}V6Z" fill="#0f1a31"/>`,
-    // Asleep: windows and bulbs you can just make out.
-    `<path d="${windows}${DECO_WINDOWS}" stroke="#3a4d74" stroke-width="1.7"/>`,
-    // Awake, as far as the sweep has come. A failure turns it down to half.
-    `<g mask="url(#lit)"${hasFailed ? ' opacity="0.5"' : ''}><path d="${windows}${DECO_WINDOWS}" stroke="#ffcb70" stroke-width="1.8"/><path d="${shine}" stroke="#ffcf80" stroke-opacity="${isDone ? 0.75 : 0.5}" stroke-width="1.6"/></g>`,
-    isDone ? `<path d="M${m(-8)} 14V9H${m(-4)}V6H${m(4)}V9H${m(8)}V14Z" fill="#ffe3a0"/>` : '',
-    // The bridge, in front and lighter than the city.
-    `<path d="${hangers}" stroke="#a9c0e2" stroke-opacity="0.42" stroke-width="0.8"/>`,
-    `<path d="M0 ${DECK + 0.5}H${END + 30}" stroke="#c3d4ee" stroke-width="2"/><path d="M0 ${DECK + 2.6}H${END + 30}" stroke="#5f7aa6" stroke-width="1.2"/>`,
-    `<path d="${curve}" fill="none" stroke="#c3d4ee" stroke-width="1.5"/>`,
-    `<g fill="#c79c69">${TOWERS.map(stone).join('')}</g>`,
-    `<path d="${TOWERS.map(x => `M${x + 6.5} ${TOWER_TOP + 3}V46`).join('')}" stroke="#7d5f43" stroke-opacity="0.6" stroke-width="3"/>`,
-    `<path d="${bulbs}" stroke="#7f93b8" stroke-width="2.2" stroke-linecap="round"/>`,
-    `<g mask="url(#lit)" stroke-linecap="round"${hasFailed ? ' opacity="0.5"' : ''}><path d="${bulbs}" stroke="#ffd685" stroke-opacity="0.28" stroke-width="7"/><path d="${bulbs}" stroke="#fff0c4" stroke-width="3"/></g>`,
-    `<rect x="500" width="${WIDTH - 500}" height="${HEIGHT}" fill="url(#close)"/>`,
-    hasFailed ? `<circle cx="${n(spot)}" cy="${n(cable(spot))}" r="13" fill="url(#alarm)"/><circle cx="${n(spot)}" cy="${n(cable(spot))}" r="3" fill="#ff6b7b"/>` : '',
-    words,
-    '</g></svg>',
+    `<path d="${far}" fill="#2b4a70"/>`,
+    `<rect y="${SHORE}" width="${WIDTH}" height="${HEIGHT - SHORE}" fill="url(#water)"/>`,
+    isDone ? `<rect class="bay" y="${SHORE}" width="${WIDTH}" height="${HEIGHT - SHORE}" fill="#4d78ab" fill-opacity="0.5" opacity="0"/>` : '',
+    isDone ? `<ellipse class="crown" cx="${MIDDLE}" cy="10" rx="74" ry="32" fill="url(#glow)" opacity="0.72"/>` : '',
+    `<path d="${near}${HALL}${CROWN}" fill="#0f1d35"/>`,
+    `<path d="${ripples}" stroke="#6f93c0" stroke-opacity="0.2"/>`,
+    // The towers' own reflection, and windows you can just make out before they are lit.
+    `<path d="${TOWERS.map(x => `M${x} 50V${HEIGHT}`).join('')}" stroke="#b98d5e" stroke-opacity="0.2" stroke-width="15"/>`,
+    `<path d="${windows}" stroke="#2b4163" stroke-width="2.4"/>`,
+    `<g mask="url(#lit)"><g ${lights}><path d="${windows}" stroke="#ffd07c" stroke-width="2.4"/><path d="${shine}" stroke="#f0b566" stroke-opacity="0.22" stroke-width="3.4" stroke-linecap="round"/><path d="${shine}" stroke="#f0b566" stroke-opacity="0.5" stroke-width="1.5"/></g></g>`,
+    isDone ? `<path class="cap" d="${CROWN}" fill="#ffeab8"/>` : '',
+    // The bridge, in front of the city and lighter than it.
+    `<path d="${hangers}" stroke="#a9c0e2" stroke-opacity="0.32" stroke-width="0.8"/>`,
+    `<path d="M0 ${DECK + 0.8}H${END + 40}" stroke="#a9c2e6" stroke-width="2"/><path d="M0 ${DECK + 2.8}H${END + 40}" stroke="#0c182c" stroke-width="2"/>`,
+    `<path d="${curve}" fill="none" stroke="#a9c2e6" stroke-width="1.5"/>`,
+    `<path fill-rule="evenodd" d="${TOWERS.map(stone).join('')}" fill="#c99d6a"/>`,
+    `<path d="${TOWERS.map(x => `M${x + 7.7} ${TOWER_TOP + 3}V50`).join('')}" stroke="#7d5f43" stroke-opacity="0.5" stroke-width="2.6"/>`,
+    `<path d="${bulbs}" stroke="#7f95ba" stroke-width="2.4" stroke-linecap="round"/>`,
+    `<g mask="url(#lit)"><g ${lights} stroke="#ffd685" stroke-linecap="round"><path d="${bulbs}" stroke-opacity="0.16" stroke-width="11"/><path d="${bulbs}" stroke-opacity="0.26" stroke-width="7"/><path d="${bulbs}" stroke="#fff1c9" stroke-width="3.6"/></g></g>`,
+    `<rect x="470" width="${WIDTH - 470}" height="${HEIGHT}" fill="url(#close)"/>`,
+    hasFailed ? `<circle cx="${spot}" cy="${n(cable(spot))}" r="2.4" fill="#6b2733"/><g class="alarm"><circle cx="${spot}" cy="${n(cable(spot))}" r="15" fill="url(#red)"/><circle cx="${spot}" cy="${n(cable(spot))}" r="3.2" fill="#ff6b7b"/></g>` : '',
+    '<g font-family="system-ui,sans-serif" text-anchor="end">',
+    `<text x="${WIDTH - 16}" y="${note === '' ? 32.5 : 26}" fill="#eef3fb" font-size="13" font-weight="600">${safe(short(title))}</text>`,
+    note === '' ? '' : `<text x="${WIDTH - 16}" y="42" fill="${isDim ? '#f5a3ae' : '#a9b8d0'}" font-size="11">${note}</text>`,
+    '</g></g></svg>',
   ].join('')
 }

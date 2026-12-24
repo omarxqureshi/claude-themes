@@ -5,11 +5,13 @@ Themes for the desktop Code tab, picked with `/scene`.
 - `/scene` asks which theme to use, and shows which one is on. If you close the question, it lists the themes by number.
 - `/scene <name or number>` switches. `/scene off` or `/scene 0` goes back to the default Claude Code look.
 - A switch in one session reaches your other open sessions within about three seconds.
-- `/scene preview` shows the flag, the whistle and the touchdown. Add `flag`, `whistle` or `touchdown` for just one.
+- `/scene preview` plays what the strip can do. For just one, add `flag`, `whistle` or `touchdown` in Packers, or `working`, `finished` or `failed` in Rainy City.
 
 It isn't called `/theme` because Claude Code has its own `/theme`, and a mod can't take a built-in name.
 
 The football strip in Packers follows the task list. It plays a touchdown when every step is done. When something fails, a ref throws a flag, which stays until your next message, and more failures add nothing. A whistle beside the ball means Claude is waiting on you: for an approval, for a question box, or because its reply ended with a question.
+
+The bridge strip in Rainy City follows the same list, and shows each step by its name. With no list yet, it says Working or Ready. Its bulbs and windows light up from left to right, and when every step is done the middle tower glows. When something fails, the lights dim and a red bulb blinks where it stopped, until your next message. If Claude gets past the failure, the lights come back and only the bulb stays. The bulb stops blinking, but stays lit, while the window isn't in front or nothing has happened for two minutes. Apart from that bulb, nothing in the strip moves unless the progress has just changed.
 
 - `themes/<name>.json` is one theme: `colors`, and optionally `scene` (an SVG backdrop) and `strip` (what is drawn above the message box). Only the theme in use is read.
 - `source/<name>.ts` is what a theme is built from. `node source/build.mjs` builds them.

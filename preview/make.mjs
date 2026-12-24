@@ -2,6 +2,7 @@
 // Usage: node preview/make.mjs [theme] [setup number] [output name]
 // The snow of Packers shows at rest. With no setup it draws every layout. Setups past the last one are bare, for
 // contrast. The sidebar's 74% and its blur are the app's own. Sizes are measured from screenshots of the real window, 2026-12-24.
+import './resolve.mjs'
 import { readFileSync, writeFileSync } from 'node:fs'
 
 const theme = process.argv[2] ?? 'packers'

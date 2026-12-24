@@ -70,7 +70,10 @@ scene: {
 - **`'snow'`**, `scenes/hooks/snow.ts`, for Packers. It holds a copy of where the flakes are, and the build stops if that differs from `scenes/source/packers.ts`.
 - **`'rain'`**, `scenes/hooks/rain.ts`, for Rainy City. This one also stops when the window isn't in front or nothing has happened for two minutes.
 
-`strip: 'football'` adds the football strip, with its touchdown, flag and whistle. It is the only strip there is. Another kind needs code in `scenes/hooks/`, then a new session. `scenes/source/packers.ts` is the full example.
+`strip` is what shows above the message box. There are two kinds, and another needs code in `scenes/hooks/`, then a new session:
+
+- **`'football'`**, `scenes/hooks/football.ts`, for Packers, with its touchdown, flag and whistle.
+- **`'bridge'`**, `scenes/hooks/bridge.ts`, for Rainy City, with step names, a finish and a failure. `node preview/bridge.mjs` draws every state to `preview/bridge.html`.
 
 ## Size and motion
 
@@ -96,6 +99,7 @@ Measured from screenshots of your window at 1440 x 904 points, on December 24, 2
 |---|---|---|---|
 | Message box | 814 | 747 | 676 |
 | Football strip | 730 | 663 | 592 |
+| Bridge strip (worked out, not measured) | 714 | 647 | 576 |
 
 - **The clear space** in the usual layout is the gap on each side of the text: about 267 to 430 and 1280 to 1440 points, or 297 to 478 and 1422 to 1600 in scene units. Put the bright art there.
 - **Keep the art you care about above the strip.** To clear it with two lines typed, stay above 663 points, or 737 in scene units.

@@ -5,7 +5,7 @@ Themes for the Code tab of the Claude desktop app, with backdrops that move. The
 | Theme | What it is | State |
 |---|---|---|
 | **Packers** | A football field on a snowy night, seen from the end zone seats. A strip above the message box moves a ball down the field as Claude works through its task list, with a touchdown, a penalty flag and a whistle. | Finished |
-| **Rainy City** | A dark room with a desk lamp and a cat, at a window that looks across the water at New York in the rain. | In progress. Its bridge strip is drawn, but not shown in the app yet |
+| **Rainy City** | A dark room with a desk lamp and a cat, at a window that looks across the water at New York in the rain. A strip above the message box lights up a bridge and the skyline as Claude works through its task list, and shows each step's name. | In progress. The lights across the city are still to come |
 
 All the art is original and drawn in code. There are no photos, logos or custom fonts.
 
@@ -26,7 +26,7 @@ It builds and tests the mod, backs up the copy you have, and installs the new on
 | `/scene` | Asks which theme to use |
 | `/scene packers` | Turns on a theme by name or number |
 | `/scene off` | Goes back to the default look |
-| `/scene preview` | Plays the touchdown, flag and whistle, with Packers on |
+| `/scene preview` | Plays what the strip can do: the touchdown, flag and whistle in Packers, or working, finished and failed in Rainy City |
 
 Your choice is remembered, and your other open sessions follow it.
 

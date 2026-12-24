@@ -297,7 +297,7 @@ const cat = [
   `<ellipse cx="1508" cy="799" rx="62" ry="5" fill="#000" fill-opacity="0.45" filter="url(#soft)"/>`,
   // The tail comes out from behind. The lamp lights its left side and the city its right:
   // two colored strokes, one nudged each way, under a narrower dark one.
-  `<g fill="none" stroke-linecap="round" filter="url(#fuzz)"><path d="${TAIL}" transform="translate(-.7)" stroke="#d98f4e" stroke-width="9.5"/><path d="${TAIL}" transform="translate(.9)" stroke="#86aedd" stroke-width="9.5"/><path d="${TAIL}" transform="translate(-.1)" stroke="#080d17" stroke-width="7.6"/></g>`,
+  `<g fill="none" stroke-linecap="round" filter="url(#fuzz)"><path d="${TAIL}" transform="translate(-.7)" stroke="#d98f4e" stroke-width="9.5"/><path d="${TAIL}" transform="translate(.9)" stroke="#6a8ab2" stroke-width="9.5"/><path d="${TAIL}" transform="translate(-.1)" stroke="#080d17" stroke-width="7.6"/></g>`,
   `<path d="${CAT}" fill="url(#fur)" filter="url(#fuzz)"/>`,
   '<g clip-path="url(#cat)">',
   // Light on the fur itself, from the lamp on one side and the city on the other.
@@ -351,7 +351,7 @@ const DEFS = [
   `<radialGradient id="bulb">${stop(0, '#fff1cf')}${stop(0.6, '#ffebbf')}${stop(1, '#ffd48c')}</radialGradient>`,
   down('fur', 650, 797, stop(0, '#0d131f') + stop(1, '#070b13')),
   across('cat-warm', 1452, 1486, stop(0, '#f2a65a') + stop(0.55, '#f2a65a', 0.75) + stop(1, '#f2a65a', 0)),
-  across('cat-cool', 1496, 1552, stop(0, '#8db9ee', 0) + stop(0.13, '#8db9ee', 0.75) + stop(1, '#8db9ee', 0.9)),
+  across('cat-cool', 1496, 1552, stop(0, '#8db9ee', 0) + stop(0.13, '#8db9ee', 0.5) + stop(1, '#8db9ee', 0.57)),
   across('cup', 1478, 1539, stop(0, '#b78f69') + stop(0.4, '#8f7360') + stop(1, '#4b403c')),
   across('saucer', 1465, 1551, stop(0, '#a07d5f') + stop(1, '#51463f')),
   // The dark behind the words, with no edge to it.
