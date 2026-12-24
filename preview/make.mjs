@@ -4,11 +4,13 @@
 // contrast. The sidebar's 74% and its blur are the app's own. Sizes are measured from screenshots of the real window, 2026-12-24.
 import { readFileSync, writeFileSync } from 'node:fs'
 
-const theme = process.argv[2] ?? 'game-day'
+const theme = process.argv[2] ?? 'packers'
 const { scene, colors, strip: look } = JSON.parse(readFileSync(new URL(`../scenes/themes/${theme}.json`, import.meta.url), 'utf8'))
 const { drawField } = await import('../scenes/hooks/football.ts')
-const strip = drawField({ steps: ['completed', 'completed', 'in_progress', 'pending'], from: 0.25 }, look)
-const { tint, opacity } = scene.glass
+const strip = look && drawField({ steps: ['completed', 'completed', 'in_progress', 'pending'], from: 0.25 })
+// A theme with no scene is its plain window color.
+const gray = shade => colors.inputs.dark[`gray-${shade}`]
+const { tint, opacity } = scene?.glass ?? { tint: gray(900), opacity: 0 }
 // The app draws its own hairline at both panels, sampled from a screenshot.
 const EDGE = '#ffffff16'
 const WINDOW = { width: 1440, height: 904 }
@@ -57,13 +59,13 @@ function mock({ name, sidebar, panel, text, bubble, box, isBare }) {
   const words = Array.from({ length: 14 }, (_, i) => `<p>${line}<span class="muted">Muted text looks like this.</span></p>`).join('')
 
   return `<section><h2>${name}</h2><div class="window">
-<div class="scene">${scene.svg}</div>
+<div class="scene">${scene?.svg ?? ''}</div>
 <div style="${at(0, 0, WINDOW.width, WINDOW.height, veil(left, column))}"></div>
 ${isBare ? '</div></section>' : `${sidebar ? `<div style="${at(0, 0, sidebar, WINDOW.height, `background:color-mix(in srgb, ${tint} 74%, transparent);backdrop-filter:blur(56px);border-right:1px solid ${EDGE}`)}"><ul><li>New<li>Search<li>Projects<li>Your library<li>Scheduled</ul></div>` : ''}
 ${text ? `<div class="words" style="${at(left + 22, 49, column - 44, box - 84 - 49)}">${words}</div>` : ''}
 ${bubble ? `<div style="${at(left + 145, 201, column - 163, 72, 'background:#0b1b13;border:1px solid #ffffff33;border-radius:14px;box-sizing:border-box;padding:12px 18px')}">A longer message of yours, which reaches toward the scoreboard on the right side of the chat.</div>` : ''}
 <div style="${at(sidebar, 0, chat, 49, 'border-bottom:1px solid #ffffff22')}"></div>
-<div class="strip" style="${at(left, box - 84, column, 74, 'background:#10231a99;backdrop-filter:blur(12px);border-radius:14px;display:grid;place-items:center')}">${strip}</div>
+${strip ? `<div class="strip" style="${at(left, box - 84, column, 74, 'background:#10231a99;backdrop-filter:blur(12px);border-radius:14px;display:grid;place-items:center')}">${strip}</div>` : ''}
 <div style="${at(left, box, column, 860 - box, 'background:#040a07;border:1px solid #ffffff33;border-radius:14px;box-sizing:border-box')}"></div>
 ${panel ? `<div style="${at(WINDOW.width - panel, 0, panel, WINDOW.height, `background:${colors.inputs.dark['gray-850']};border-left:1px solid ${EDGE}`)}"><p style="padding:16px 20px">Side panel</p></div>` : ''}
 </div></section>`}`
@@ -74,10 +76,10 @@ const shown = only === undefined ? setups.filter(one => !one.isBare) : [setups[N
 const page = `<!doctype html><meta charset="utf-8"><title>${theme}</title><style>
 body{margin:0;background:#1b1b1b;color:#f1efe6;font:15px/22px system-ui}
 h2{font:600 22px/56px system-ui;margin:0 0 0 20px;height:56px}
-.window{position:relative;width:${WINDOW.width}px;height:${WINDOW.height}px;overflow:hidden}
+.window{position:relative;width:${WINDOW.width}px;height:${WINDOW.height}px;overflow:hidden;background:${gray(900)};color:${gray(50)}}
 .scene,.scene>svg{position:absolute;inset:0;width:100%;height:100%}
 .strip svg{display:block;max-width:100%;height:auto}
-.words{overflow:hidden}.words p{margin:0 0 16px}.muted{color:#a8b2a7}
+.words{overflow:hidden}.words p{margin:0 0 16px}.muted{color:${gray(400)}}
 ul{list-style:none;margin:56px 0 0;padding:0 24px;line-height:34px}
 </style>${shown.map(mock).join('\n')}`
 const output = process.argv[4] ?? theme

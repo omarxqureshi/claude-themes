@@ -1,6 +1,6 @@
 import { makeColors } from '../hooks/make-colors.js'
 
-// Game Day: a snowy night game, seen from the end zone seats (see PLAN.md).
+// Packers: a snowy night game, seen from the end zone seats (see PLAN.md).
 // Only the three layers of snow move. Everything else is still, which keeps the
 // app from holding the scene still for being too heavy.
 //
@@ -654,10 +654,10 @@ export const SCENE = [
   '</svg>',
 ].join('')
 
-// The colors of Game Day Classic, with darker surfaces. The right panel is `surface-1`,
+// The right panel is `surface-1`,
 // and the glass tint below brings the sidebar to the same color.
 const { theme: colors } = makeColors({
-  label: 'Game Day',
+  label: 'Packers',
   only: 'dark',
   dark: {
     gray: {
@@ -688,5 +688,5 @@ export default {
     alt: 'A football field under the lights on a snowy night, seen from the end zone seats',
     glass: { tint: '#060f0a', blur: 0, opacity: 0.3 },
   },
-  strip: 'football-gold',
+  strip: 'football',
 }

@@ -3,11 +3,15 @@ import type { FsEntry, ThemeColors, ThemeSetArgs } from 'claude-code'
 import type { StripLook } from './football'
 
 /** The theme used until one is picked, and the first in the list. */
-export const FIRST = 'game-day'
+export const FIRST = 'packers'
 export const OFF = 'off'
 
 /** Themes that go by a new name, so a choice saved under the old one still works. */
-const RENAMED: Record<string, string> = { 'game-day-next': 'game-day' }
+const RENAMED: Record<string, string> = {
+  'game-day': 'packers',
+  'game-day-next': 'packers',
+  'game-day-classic': 'packers',
+}
 
 export const currentId = (id: string): string => RENAMED[id] ?? id
 
@@ -31,7 +35,7 @@ export function listThemes(entries: readonly FsEntry[]): string[] {
   return ids.includes(FIRST) ? [FIRST, ...ids.filter(id => id !== FIRST)] : ids
 }
 
-/** `game-day` as `Game Day`. */
+/** `night-train` as `Night Train`. */
 export function title(id: string): string {
   return id
     .split('-')
@@ -44,6 +48,35 @@ export function pick(typed: string, ids: readonly string[]): string | undefined 
   const id = currentId(typed.trim().toLowerCase().replace(/\s+/g, '-'))
 
   return ids.find(one => one === id) ?? (/^\d+$/.test(id) ? ids[Number(id) - 1] : undefined)
+}
+
+export const MORE = 'More themes'
+const CURRENT = ' (current)'
+
+/**
+ * What the question box offers. It holds four choices, so past three themes it
+ * goes two at a time, with a way on to the rest.
+ */
+export function choices(ids: readonly string[], active: string | undefined, page: number): string[] {
+  const isPaged = ids.length > 3
+  const shown = isPaged ? ids.slice((page * 2) % (ids.length + (ids.length % 2))).slice(0, 2) : ids
+
+  return [
+    ...shown.map(id => title(id) + (id === active ? CURRENT : '')),
+    ...(isPaged ? [MORE] : []),
+    `Off${active === undefined ? CURRENT : ''}`,
+  ]
+}
+
+/** A choice as it would be typed. */
+export const typedAs = (choice: string): string => choice.replace(CURRENT, '').trim()
+
+/** The list to type a number from, where the box can't be shown or was closed. */
+export function numbered(ids: readonly string[], active: string | undefined): string {
+  return [
+    ...ids.map((id, i) => `${i + 1}. ${title(id)}${id === active ? CURRENT : ''}`),
+    `0. Off, the default look${active === undefined ? CURRENT : ''}`,
+  ].join('\n')
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null

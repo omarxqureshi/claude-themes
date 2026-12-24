@@ -9,7 +9,7 @@ const plays = [
   ['Touchdown, when every step is done', run({ steps: steps(3), from: 0.5 }, { advance: true })],
   ['Flag, when something fails', throwFlag({ steps: steps(2), from: 0.25 })],
 ]
-const frames = plays.map(([name, drive]) => [name, drawField(drive, 'football-gold')])
+const frames = plays.map(([name, drive]) => [name, drawField(drive)])
 
 writeFileSync(new URL('./strip.html', import.meta.url), `<!doctype html><meta charset="utf-8"><title>Strip plays</title><style>
 body{margin:0;padding:32px;background:#07130e;color:#f1efe6;font:16px/24px system-ui}p{margin:0 0 10px}

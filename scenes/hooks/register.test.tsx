@@ -1,11 +1,10 @@
 import type { FsEntry, On, ThemeSetArgs } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 
-import gameDay from '../source/game-day'
-import classic from '../source/game-day-classic'
+import packers from '../source/packers'
 import { drawField, finishTurn, progress, run, settle, throwFlag, TOUCHDOWN_MS } from './football'
 import { checkColors } from './make-colors.js'
-import { listThemes, pick } from './themes'
+import { choices, currentId, listThemes, MORE, pick } from './themes'
 
 const PLAN = 'mcp__ccd_turn__update_plan'
 const START = { cwd: '/', surface: 'desktop', isInteractive: true } as const
@@ -34,14 +33,13 @@ const backdrop = (scene: string) =>
     props: { scene, plugin: 'scenes', glass: false },
   }) as const
 
-// Game Day as built, one plain theme, and three broken files.
+// Packers as built, one plain theme, and three broken files.
 const FILES: Record<string, string> = {
-  'game-day.json': JSON.stringify(gameDay),
-  'game-day-classic.json': JSON.stringify(classic),
-  'plain.json': JSON.stringify({ colors: { ...gameDay.colors, label: 'Plain' } }),
+  'packers.json': JSON.stringify(packers),
+  'plain.json': JSON.stringify({ colors: { ...packers.colors, label: 'Plain' } }),
   'cut-short.json': '{ "colors": {',
   'empty.json': '{}',
-  'refused.json': JSON.stringify({ colors: { ...gameDay.colors, label: 'Refused' } }),
+  'refused.json': JSON.stringify({ colors: { ...packers.colors, label: 'Refused' } }),
 }
 const entry = (name: string): FsEntry => ({ name, kind: 'file', size: 1, mtimeMs: 0, isLink: false })
 
@@ -49,11 +47,23 @@ function engine(on: On, saved?: string) {
   const clock = mock.clock(on)
   const log: string[] = []
   const reads: string[] = []
+  // What the question box was given, and the answers to give back. With none left, it is closed.
+  const asked: string[][] = []
+  const answers: string[] = []
   mock.store(on, saved === undefined ? {} : { theme: saved })
   on('command.register', () => ({ value: { command: 'scene' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('turn.complete', (_, e) => ({ text: e.answer }))
+  on('tool.call', { tool: 'AskUserQuestion' }, (_, e) => {
+    const [question] = e.questions
+    asked.push(question?.options.map(option => option.label) ?? [])
+    const answer = answers.shift()
+
+    return answer === undefined || question === undefined
+      ? { isError: true, result: undefined, text: 'The question was closed.' }
+      : { result: { questions: e.questions, answers: { [question.question]: answer } } }
+  })
   on('tool.call', (_, e) =>
     e.tool === 'Bash' ? { isError: true, result: undefined, text: String(e.command) } : { result: {} },
   )
@@ -80,50 +90,50 @@ function engine(on: On, saved?: string) {
     log.push('clear')
     return { value: { isDrawn: false, reason: 'cleared' } }
   })
-  return { log, reads, clock }
+  return { log, reads, clock, asked, answers }
 }
 
 const items = (...status: ('pending' | 'in_progress' | 'completed')[]) =>
   status.map(one => ({ content: 'step', status: one }))
 
-test('Game Day comes first, and a theme goes by its name or number', () => {
-  const ids = listThemes(['zebra.json', 'game-day.json', 'alps.json', 'notes.txt', 'off.json'].map(entry))
-  expect(ids).toEqual(['game-day', 'alps', 'zebra'])
-  expect(pick('Game Day', ids)).toBe('game-day')
+test('Packers comes first, and a theme goes by its name or number', () => {
+  const ids = listThemes(['zebra.json', 'packers.json', 'alps.json', 'notes.txt', 'off.json'].map(entry))
+  expect(ids).toEqual(['packers', 'alps', 'zebra'])
+  expect(pick('Packers', ids)).toBe('packers')
   expect(pick('3', ids)).toBe('zebra')
   expect(pick('4', ids)).toBe(undefined)
 })
 
-test('starts on Game Day and reads no other theme, even to list them', async ($, on) => {
+test('starts on Packers and reads no other theme, even to list them', async ($, on) => {
   const { log, reads } = engine(on)
   await $.session.start(START)
   const { text } = await $.command.run({ ...TYPED, args: '' })
 
-  expect(log).toEqual(['set Game Day'])
-  expect(reads).toEqual(['game-day.json'])
-  expect(text).toMatch(/1\. Game Day \(on\)\n/)
-  expect(text).toMatch(/Plain\n/)
-  expect(text).toMatch(/off: the default look\n/)
+  expect(log).toEqual(['set Packers'])
+  expect(reads).toEqual(['packers.json'])
+  expect(text).toMatch(/1\. Packers \(current\)\n/)
+  expect(text).toMatch(/\d\. Plain\n/)
+  expect(text).toMatch(/0\. Off, the default look$/)
 })
 
 test('switching swaps the look, the backdrop and the strip', async ($, on) => {
   const { log } = engine(on)
   await $.session.start(START)
   const field = await $.ui.mount(BAND)
-  const scene = await $.ui.mount(backdrop('game-day'))
-  expect((await scene.find({ type: 'Svg' }))?.props.source).toBe(gameDay.scene.svg)
+  const scene = await $.ui.mount(backdrop('packers'))
+  expect((await scene.find({ type: 'Svg' }))?.props.source).toBe(packers.scene.svg)
   expect((await field.find({ type: 'Svg' })) !== undefined).toBe(true)
 
   expect((await $.command.run({ ...TYPED, args: 'plain' })).text).toBe('Plain is on.')
   expect(await field.find({ type: 'Svg' })).toBe(undefined)
   await scene.unmount()
-  const after = await $.ui.mount(backdrop('game-day'))
+  const after = await $.ui.mount(backdrop('packers'))
   expect(await after.find({ type: 'Svg' })).toBe(undefined)
   await after.unmount()
 
-  await $.command.run({ ...TYPED, args: 'game day' })
+  await $.command.run({ ...TYPED, args: 'packers' })
   expect((await field.find({ type: 'Svg' })) !== undefined).toBe(true)
-  expect(log).toEqual(['set Game Day', 'set Plain', 'set Game Day'])
+  expect(log).toEqual(['set Packers', 'set Plain', 'set Packers'])
   await field.unmount()
 })
 
@@ -137,8 +147,8 @@ test('off restores the default look and is remembered', async ($, on) => {
 
   // The next session reads the same store.
   await $.session.start(START)
-  expect(log).toEqual(['set Game Day', 'clear'])
-  expect((await $.command.run({ ...TYPED, args: '' })).text).toMatch(/off: the default look \(on\)/)
+  expect(log).toEqual(['set Packers', 'clear'])
+  expect((await $.command.run({ ...TYPED, args: '' })).text).toMatch(/0\. Off, the default look \(current\)/)
 })
 
 test('the last choice is there in the next session', async ($, on) => {
@@ -156,21 +166,21 @@ test('a broken theme changes nothing and is not remembered', async ($, on) => {
     expect((await $.command.run({ ...TYPED, args: bad })).text).toMatch(/could not be loaded, so nothing changed/)
   }
   expect((await $.command.run({ ...TYPED, args: 'nope' })).text).toMatch(/no theme called "nope"/)
-  expect(log).toEqual(['set Game Day'])
-  const scene = await $.ui.mount(backdrop('game-day'))
-  expect((await scene.find({ type: 'Svg' }))?.props.source).toBe(gameDay.scene.svg)
+  expect(log).toEqual(['set Packers'])
+  const scene = await $.ui.mount(backdrop('packers'))
+  expect((await scene.find({ type: 'Svg' }))?.props.source).toBe(packers.scene.svg)
   await scene.unmount()
 
-  // The next session still opens on Game Day.
+  // The next session still opens on Packers.
   await $.session.start(START)
-  expect(log).toEqual(['set Game Day', 'set Game Day'])
+  expect(log).toEqual(['set Packers', 'set Packers'])
 })
 
 test('a saved theme that broke since leaves the default look, and the others still work', async ($, on) => {
   const { log } = engine(on, 'cut-short')
   await $.session.start(START)
   expect(log).toEqual([])
-  expect((await $.command.run({ ...TYPED, args: '1' })).text).toBe('Game Day is on.')
+  expect((await $.command.run({ ...TYPED, args: '1' })).text).toBe('Packers is on.')
 })
 
 test('the field follows the plan tool, then resets with the next turn', async ($, on) => {
@@ -209,27 +219,12 @@ test('the strip has GB in both end zones until the ball takes the far one', () =
   expect(count(drawField({ steps: ['completed'], from: 0 }))).toBe(1)
 })
 
-test('each theme keeps its own strip, and only Game Day has the gold one', () => {
-  const drive = { steps: ['completed' as const, 'pending' as const], from: 0 }
-  expect([gameDay.strip, classic.strip]).toEqual(['football-gold', 'football'])
-  expect(drawField(drive).includes('strip-gold')).toBe(false)
-  expect(drawField(drive).includes('fill="#80590f"')).toBe(true)
-  expect(drawField(drive, 'football-gold').split('url(#strip-gold)').length).toBe(2)
-})
-
 test('every theme is something the app will draw', () => {
-  for (const theme of [gameDay, classic]) {
+  for (const theme of [packers]) {
     expect(checkColors(theme.colors).filter(line => line.startsWith("Desktop won't paint"))).toEqual([])
     expect(theme.scene.svg.length < 55_000).toBe(true)
     expect(theme.scene.svg.includes('NaN')).toBe(false)
   }
-})
-
-test('Game Day Classic draws the scene and strip that Game Day had before the redesign', () => {
-  // The length of the scene as it was on 2026-12-23.
-  expect(classic.scene.svg.length).toBe(50_335)
-  expect(classic.strip).toBe('football')
-  expect(classic.colors.label).toBe('Game Day Classic')
 })
 
 /** The strip in use: what it says, and what it draws. */
@@ -311,29 +306,68 @@ test('the preview plays both and gives the real drive back', async ($, on) => {
   await clock.advance(TOUCHDOWN_MS + 200)
   expect(await strip.alt()).toBe(before)
 
-  await $.command.run({ ...TYPED, args: 'game day classic' })
-  expect((await $.command.run({ ...TYPED, args: 'preview flag' })).text).toMatch(/part of Game Day/)
+  await $.command.run({ ...TYPED, args: 'plain' })
+  expect((await $.command.run({ ...TYPED, args: 'preview flag' })).text).toMatch(/need a theme with a football strip/)
   await strip.close()
-})
-
-test('Classic never shows a touchdown or a flag', () => {
-  const drive = { steps: ['completed' as const], from: 0, isTouchdown: true, flag: { at: 0, isFalling: true } }
-  expect(drawField(drive)).toBe(drawField({ steps: ['completed'], from: 0 }))
-  expect(drawField(drive, 'football-gold').includes('TOUCHDOWN')).toBe(true)
 })
 
 test('the flag stays on the field wherever the ball is', () => {
   for (let done = 0; done <= 20; done += 1) {
     const steps = Array.from({ length: 20 }, (_, i) => (i < done ? ('completed' as const) : ('pending' as const)))
-    const source = drawField(settle(throwFlag({ steps, from: 0 })), 'football-gold')
+    const source = drawField(settle(throwFlag({ steps, from: 0 })))
     const x = Number(/translate\(([\d.]+) \d+\)"><g class="flag"/.exec(source)?.[1])
     expect(x > 60 && x < 700).toBe(true)
   }
 })
 
-test('a choice saved under the old name opens Game Day', async ($, on) => {
-  const { log } = engine(on, 'game-day-next')
+test('typing the command alone asks, marks the current theme and does what is picked', async ($, on) => {
+  const { log, asked, answers } = engine(on)
   await $.session.start(START)
-  expect(log).toEqual(['set Game Day'])
-  expect((await $.command.run({ ...TYPED, args: '' })).text).toMatch(/1\. Game Day \(on\)\n/)
+  // Five themes here, so they come two at a time.
+  answers.push(MORE, MORE, 'Plain')
+  expect((await $.command.run({ ...TYPED, args: '' })).text).toBe('Plain is on.')
+  expect(asked).toEqual([
+    ['Packers (current)', 'Cut Short', MORE, 'Off'],
+    ['Empty', 'Plain', MORE, 'Off'],
+    ['Refused', MORE, 'Off'],
+  ])
+  answers.push('Off')
+  expect((await $.command.run({ ...TYPED, args: '' })).text).toMatch(/default Claude Code look is back/)
+  answers.push('Packers')
+  expect((await $.command.run({ ...TYPED, args: '' })).text).toBe('Packers is on.')
+  expect(asked[4]?.at(-1)).toBe('Off (current)')
+  expect(log).toEqual(['set Packers', 'set Plain', 'clear', 'set Packers'])
+})
+
+test('closing the question changes nothing, drops no flag, and leaves numbers to type', async ($, on) => {
+  const { log } = engine(on)
+  await $.session.start(START)
+  const strip = await watch($)
+  expect((await $.command.run({ ...TYPED, args: '' })).text).toMatch(/^Nothing changed.*\n1\. Packers \(current\)/)
+  expect((await strip.source()).includes('class="flag"')).toBe(false)
+  await strip.close()
+  expect((await $.command.run({ ...TYPED, args: '0' })).text).toMatch(/default Claude Code look is back/)
+  expect((await $.command.run({ ...TYPED, args: '1' })).text).toBe('Packers is on.')
+  expect(log).toEqual(['set Packers', 'clear', 'set Packers'])
+})
+
+test('up to three themes fit in one question, and every one can be reached past that', () => {
+  expect(choices(['packers'], 'packers', 0)).toEqual(['Packers (current)', 'Off'])
+  expect(choices(['a', 'b', 'c'], undefined, 0)).toEqual(['A', 'B', 'C', 'Off (current)'])
+  for (const count of [4, 5, 8, 9]) {
+    const ids = Array.from({ length: count }, (_, i) => `t${i}`)
+    const pages = Array.from({ length: Math.ceil(count / 2) }, (_, page) => choices(ids, 't0', page))
+    expect(pages.every(page => page.length <= 4)).toBe(true)
+    expect(pages.flat().filter(one => one.startsWith('T')).length).toBe(count)
+    expect(choices(ids, 't0', pages.length)).toEqual(pages[0])
+  }
+})
+
+test('a choice saved under an old name opens Packers', async ($, on) => {
+  for (const old of ['game-day', 'game-day-next', 'game-day-classic']) {
+    expect(currentId(old)).toBe('packers')
+  }
+  const { log } = engine(on, 'game-day')
+  await $.session.start(START)
+  expect(log).toEqual(['set Packers'])
 })

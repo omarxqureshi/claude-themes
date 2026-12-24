@@ -8,18 +8,11 @@ const SOFT_GOLD = '#b8830f'
 const END_ZONE = 50
 const YARDS = WIDTH - END_ZONE * 2
 
-/** How a theme draws the strip. */
-export type StripLook = 'football' | 'football-gold'
-
-/** The end zones, their letters and the ball's trail in each look. */
-const LOOKS = {
-  football: { zone: '#80590f', letters: '#f1efe6', solid: 0.8, trail: 5, glow: 0.75 },
-  // The two golds of the lettering on the field: bright at the ends, softer toward the middle.
-  'football-gold': { zone: 'url(#strip-gold)', letters: '#0b2016', solid: 0.95, trail: 3, glow: 0.5 },
-} as const
+/** What a theme can ask to have drawn above the message box. */
+export type StripLook = 'football'
 
 export function isFootball(strip: string | undefined): strip is StripLook {
-  return strip === 'football' || strip === 'football-gold'
+  return strip === 'football'
 }
 
 export const EMPTY: Drive = { steps: [], from: 0 }
@@ -105,16 +98,14 @@ function ballX(at: number): number {
   return at >= 1 ? WIDTH - END_ZONE / 2 : END_ZONE + at * YARDS
 }
 
-export function describe(drive: Drive, strip: StripLook = 'football'): string {
+export function describe(drive: Drive): string {
   const done = drive.steps.filter(step => step === 'completed').length
   const field =
     drive.steps.length === 0
       ? 'Football field, ball at the start'
       : `Football field: ${done} of ${drive.steps.length} steps done`
 
-  return strip === 'football-gold'
-    ? `${field}${drive.isTouchdown === true ? '. Touchdown' : ''}${drive.flag ? '. Flag on the play' : ''}`
-    : field
+  return `${field}${drive.isTouchdown === true ? '. Touchdown' : ''}${drive.flag ? '. Flag on the play' : ''}`
 }
 
 /** How long a touchdown runs, in milliseconds. The word is up in full for two seconds of it. */
@@ -167,18 +158,16 @@ function penalty(flag: Flag): { style: string; art: string } {
   }
 }
 
-export function drawField(drive: Drive, strip: StripLook = 'football'): string {
-  const look = LOOKS[strip]
+export function drawField(drive: Drive): string {
   const at = progress(drive.steps)
   const x = ballX(at)
-  // Only the redesign has these. Classic stays as it was.
   const none = { style: '', art: '', under: '' }
-  const score = strip === 'football-gold' && drive.isTouchdown === true ? touchdown() : none
-  const foul = strip === 'football-gold' && drive.flag ? penalty(drive.flag) : none
+  const score = drive.isTouchdown === true ? touchdown() : none
+  const foul = drive.flag ? penalty(drive.flag) : none
   const slide = Math.round(ballX(drive.from) - x)
   // The ground gained, brightest at the ball and gone by the goal line.
   const gained = Math.round(x - END_ZONE)
-  const trail = gained > 0 ? `<path d="M${-gained} 0L0 -${look.trail}V${look.trail}Z" fill="url(#trail)"/>` : ''
+  const trail = gained > 0 ? `<path d="M${-gained} 0L0 -3V3Z" fill="url(#trail)"/>` : ''
   const lines = Array.from({ length: 19 }, (_, i) => {
     const lineX = END_ZONE + ((i + 1) * YARDS) / 20
     const isTen = i % 2 === 1
@@ -193,7 +182,7 @@ export function drawField(drive: Drive, strip: StripLook = 'football'): string {
     })
     .join('')
   // Plain letters. The far pair gives way to the ball once it gets there.
-  const initials = `<g fill="${look.letters}" fill-opacity="${look.solid}" font-family="system-ui,sans-serif" font-size="13" font-weight="800" text-anchor="middle"><text x="20" y="${MIDDLE + 4.7}">GB</text>${at < 1 ? `<text x="${WIDTH - 22}" y="${MIDDLE + 4.7}">GB</text>` : ''}</g>`
+  const initials = `<g fill="#0b2016" fill-opacity="0.95" font-family="system-ui,sans-serif" font-size="13" font-weight="800" text-anchor="middle"><text x="20" y="${MIDDLE + 4.7}">GB</text>${at < 1 ? `<text x="${WIDTH - 22}" y="${MIDDLE + 4.7}">GB</text>` : ''}</g>`
   // The line to gain: where the next finished step puts the ball.
   const next = at + 1 / Math.max(1, drive.steps.length)
   const marker =
@@ -205,15 +194,14 @@ export function drawField(drive: Drive, strip: StripLook = 'football'): string {
     `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}">`,
     `<style>.ball{animation:play 0.9s ease-out both}@keyframes play{from{transform:translateX(${slide}px)}to{transform:translateX(0)}}@media (prefers-reduced-motion:reduce){.ball{animation:none}}${score.style}${foul.style}</style>`,
     `<clipPath id="turf"><rect width="${WIDTH}" height="${HEIGHT}" rx="6"/></clipPath>`,
-    `<linearGradient id="trail" gradientUnits="userSpaceOnUse" x1="${-gained}" y1="0" x2="0" y2="0"><stop offset="0" stop-color="${GOLD}" stop-opacity="0"/><stop offset="1" stop-color="${GOLD}" stop-opacity="${look.glow}"/></linearGradient>`,
-    strip === 'football-gold'
-      ? `<linearGradient id="strip-gold" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${WIDTH}" y2="0"><stop offset="0" stop-color="${GOLD}"/><stop offset="${END_ZONE / WIDTH}" stop-color="${SOFT_GOLD}"/><stop offset="${1 - END_ZONE / WIDTH}" stop-color="${SOFT_GOLD}"/><stop offset="1" stop-color="${GOLD}"/></linearGradient>`
-      : '',
+    `<linearGradient id="trail" gradientUnits="userSpaceOnUse" x1="${-gained}" y1="0" x2="0" y2="0"><stop offset="0" stop-color="${GOLD}" stop-opacity="0"/><stop offset="1" stop-color="${GOLD}" stop-opacity="0.5"/></linearGradient>`,
+    // The two golds of the lettering on the field: bright at the ends, softer toward the middle.
+    `<linearGradient id="strip-gold" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${WIDTH}" y2="0"><stop offset="0" stop-color="${GOLD}"/><stop offset="${END_ZONE / WIDTH}" stop-color="${SOFT_GOLD}"/><stop offset="${1 - END_ZONE / WIDTH}" stop-color="${SOFT_GOLD}"/><stop offset="1" stop-color="${GOLD}"/></linearGradient>`,
     '<g clip-path="url(#turf)">',
     `<rect width="${WIDTH}" height="${HEIGHT}" fill="#173a2b"/>`,
     `<rect width="${END_ZONE}" height="${HEIGHT}" fill="#0f261c"/>`,
     `<rect x="${WIDTH - END_ZONE}" width="${END_ZONE}" height="${HEIGHT}" fill="#0f261c"/>`,
-    `<path d="M0 0H${END_ZONE}V${HEIGHT}H0ZM${WIDTH - END_ZONE} 0H${WIDTH}V${HEIGHT}H${WIDTH - END_ZONE}Z" fill="${look.zone}"/>`,
+    `<path d="M0 0H${END_ZONE}V${HEIGHT}H0ZM${WIDTH - END_ZONE} 0H${WIDTH}V${HEIGHT}H${WIDTH - END_ZONE}Z" fill="url(#strip-gold)"/>`,
     initials,
     lines,
     `<path d="M${END_ZONE} 0V${HEIGHT}M${WIDTH - END_ZONE} 0V${HEIGHT}" stroke="#f1efe6" stroke-opacity="0.6" stroke-width="2"/>`,

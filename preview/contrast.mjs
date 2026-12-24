@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const theme = process.argv[2] ?? 'game-day'
+const theme = process.argv[2] ?? 'packers'
 const layout = Number(process.argv[3]) || 0
 const [name, LEFT, RIGHT] = [
   ['usual', 451, 1256],
@@ -17,7 +17,7 @@ const [name, LEFT, RIGHT] = [
   ['side panel open', 90, 896],
   ['both bars open', 325, 1013],
 ][layout]
-const output = `bare-${layout}`
+const output = `bare-${theme}-${layout}`
 const here = fileURLToPath(new URL('.', import.meta.url))
 const temp = mkdtempSync(join(tmpdir(), 'scene-'))
 const run = (command, args) => execFileSync(command, args, { stdio: ['ignore', 'ignore', 'ignore'] })
@@ -41,7 +41,9 @@ const pixel = (x, y) => {
 }
 const linear = value => (value / 255 <= 0.03928 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4)
 const light = ([r, g, b]) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
-const TEXT = { main: light([0xf1, 0xef, 0xe6]), muted: light([0xa8, 0xb2, 0xa7]) }
+const { dark } = JSON.parse(readFileSync(new URL(`../scenes/themes/${theme}.json`, import.meta.url), 'utf8')).colors.inputs
+const shade = name => light([1, 3, 5].map(at => parseInt(dark[name].slice(at, at + 2), 16)))
+const TEXT = { main: shade('gray-50'), muted: shade('gray-400') }
 
 // In points, below the mock's 56 point heading.
 const HEADING = 56
@@ -75,4 +77,4 @@ if (process.argv.includes('--map')) {
 
 console.log(`${theme}, ${name}`)
 report('whole page', top, bottom)
-report('above the word', top, 605)
+report('above the bottom fifth', top, 605)

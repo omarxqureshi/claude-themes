@@ -17,7 +17,20 @@ import {
 } from './football'
 import type { Play } from './football'
 import type { Drive } from '../types'
-import { currentId, FIRST, listThemes, OFF, parseTheme, pick, title, toLook } from './themes'
+import {
+  choices,
+  currentId,
+  FIRST,
+  listThemes,
+  MORE,
+  numbered,
+  OFF,
+  parseTheme,
+  pick,
+  title,
+  toLook,
+  typedAs,
+} from './themes'
 import type { ThemeFile } from './themes'
 
 // The desktop app's own task list, and the only one it shows.
@@ -55,6 +68,52 @@ async function show($: EngineInterface, id: string): Promise<void> {
     throw error
   }
   await update($, strip, () => file.strip ?? '')
+}
+
+/** Asks which theme to use, in the app's own question box. Undefined if it was closed or can't be shown. */
+async function ask($: EngineInterface, ids: readonly string[]): Promise<string | undefined> {
+  try {
+    for (let page = 0; ; page += 1) {
+      const answer = await $.ui.ask('Which theme do you want?', {
+        header: 'Theme',
+        options: choices(ids, active?.id, page),
+      })
+      if (answer !== MORE) {
+        return typedAs(answer)
+      }
+    }
+  } catch {
+    return undefined
+  }
+}
+
+async function turnOff($: EngineInterface): Promise<string> {
+  active = undefined
+  await update($, strip, () => '')
+  await $.theme.clear()
+  await $.store.set(KEY, OFF)
+
+  return 'Themes are off, and the default Claude Code look is back. Type /scene to turn one on.'
+}
+
+/** Does what was typed or picked, and says what happened. */
+async function choose($: EngineInterface, typed: string, ids: readonly string[]): Promise<string> {
+  if (typed.toLowerCase() === OFF || typed === '0') {
+    return turnOff($)
+  }
+  const id = pick(typed, ids)
+
+  if (id === undefined) {
+    return `There is no theme called "${typed}". Type /scene and a number:\n${numbered(ids, active?.id)}`
+  }
+  try {
+    await show($, id)
+  } catch (error) {
+    return `${title(id)} could not be loaded, so nothing changed: ${reasonOf(error)}`
+  }
+  await $.store.set(KEY, id)
+
+  return `${title(id)} is on.`
 }
 
 // Only the last play's timer counts, so an old one can't end a new play early.
@@ -119,7 +178,7 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'scene',
-      description: 'List your themes, switch to one, turn them off, or preview the strip',
+      description: 'Pick a theme, or turn themes off',
       argumentHint: '[name | number | off | preview]',
       immediate: true,
     })
@@ -153,43 +212,21 @@ export const register: Register = on => {
     if (asked !== null) {
       return {
         text:
-          active?.file.strip === 'football-gold'
+          isFootball(active?.file.strip)
             ? await showDemo($, asked[1]?.toLowerCase() ?? 'both')
-            : 'The touchdown and flag are part of Game Day. Type /scene game day first, then /scene preview.',
+            : 'The touchdown and flag need a theme with a football strip, such as Packers. Turn it on, then type /scene preview.',
       }
     }
 
-    if (typed.toLowerCase() === OFF) {
-      active = undefined
-      await update($, strip, () => '')
-      await $.theme.clear()
-      await $.store.set(KEY, OFF)
-
-      return { text: 'Themes are off, and the default look is back. Type /scene and a name to turn one on.' }
-    }
-
     const ids = await themes($)
-    const list = [
-      ...ids.map((id, i) => `${i + 1}. ${title(id)}${id === active?.id ? ' (on)' : ''}`),
-      `off: the default look${active === undefined ? ' (on)' : ''}`,
-    ].join('\n')
+    const wanted = typed === '' ? await ask($, ids) : typed
 
-    if (typed === '') {
-      return { text: `Your themes:\n${list}\n\nType /scene with a name or number to switch, or /scene preview to see the touchdown and flag.` }
+    return {
+      text:
+        wanted === undefined || wanted === ''
+          ? `Nothing changed. To switch, type /scene and a number:\n${numbered(ids, active?.id)}`
+          : await choose($, wanted, ids),
     }
-    const id = pick(typed, ids)
-
-    if (id === undefined) {
-      return { text: `There is no theme called "${typed}". Your themes:\n${list}` }
-    }
-    try {
-      await show($, id)
-    } catch (error) {
-      return { text: `${title(id)} could not be loaded, so nothing changed: ${reasonOf(error)}` }
-    }
-    await $.store.set(KEY, id)
-
-    return { text: `${title(id)} is on.` }
   })
 
   on('ui.render', { component: 'Backdrop' }, ($, e, next) => {
@@ -215,7 +252,7 @@ export const register: Register = on => {
     const real = await read($, drive)
     const now = (await read($, demo)) ?? real
 
-    return <Svg source={drawField(now, look)} alt={describe(now, look)} />
+    return <Svg source={drawField(now)} alt={describe(now)} />
   })
 
   // A finished drive goes back to the start with the next turn.
@@ -237,11 +274,11 @@ export const register: Register = on => {
     return ran
   })
 
-  // A flag for any call of the main conversation that fails.
+  // A flag for any call of the main conversation that fails. A question you close is no failure.
   on('tool.call', async ($, e, next) => {
     const ran = await next(e)
 
-    if (isFootball(active?.file.strip) && e.agentId === undefined && ran.isError === true && !STOPPED.test(ran.text ?? '')) {
+    if (isFootball(active?.file.strip) && e.agentId === undefined && ran.isError === true && e.tool !== 'AskUserQuestion' && !STOPPED.test(ran.text ?? '')) {
       await play($, throwFlag)
     }
 

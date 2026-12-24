@@ -4,7 +4,8 @@
 
 **Done: all five check-ins** are built, tested, installed and committed. The layout is approved and locked.
 
-- **Game Day** is now the end zone scene. **Game Day Classic** is the old one, unchanged, strip included. Game Day Next is gone, and a choice saved under that name opens Game Day. There is no Game Day Wide.
+- **The theme is now called Packers, and it is the only one.** Game Day, Game Day Classic and the old `/packers` and `/sharp` mods were taken out after check-in 5. They are all in git under the tag `before-cleanup`.
+- **`/scene` opens a list** of the themes and Off. [THEMES.md](THEMES.md) says how to add one. The rest of this file is the original plan, so it uses the old names.
 - **PACKERS** has a brighter gold in the middle (`#e4a211`). Regular text over those letters is about 3.5:1 and muted text about 1.9:1, which was agreed.
 - **Touchdown:** when every step is done, the ball crosses the goal line, the end zone glows and TOUCHDOWN shows on the strip for two seconds. The whole play takes 3.4 seconds.
 - **Flag:** when a tool call in the main conversation fails, or an error ends a turn, a yellow flag drops beside the ball. It stays there until your next message. Stopping a tool yourself doesn't count, and neither do failures inside subagents.
@@ -18,6 +19,8 @@
 - The right panel is solid `#08150e`. The app keeps the sidebar 26% see-through and a theme can't change that, so its tint and the scene behind it are darkened to match.
 
 **Still to confirm in the Claude app:** the snow is still falling after 10 minutes, and the scene looks finished with Reduce Motion on. Both work in Chrome.
+
+**Get an old theme back:** `git show before-cleanup --stat` lists the files, and `git checkout before-cleanup -- <path>` brings one back.
 
 **Good to know:** edit only `scenes/` in this folder, then run `scenes/install.sh`. Open a new session after a change to anything in `scenes/hooks/`. The scene is about 52,000 of the 55,000 characters allowed.
 
