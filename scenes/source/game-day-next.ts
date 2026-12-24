@@ -14,9 +14,10 @@ const HEIGHT = 1000
 /**
  * The camera: a seat behind the near end zone, looking straight down the field.
  * `x` is the middle of the chat with the sidebar open. `endLine` is just above
- * the football strip, and `goalLine` sets how high the seat is.
+ * the football strip with two lines typed in the message box, and `goalLine` sets
+ * how high the seat is.
  */
-const CAMERA = { x: 930, horizon: 380, endLine: 820, goalLine: 728, fieldWidth: 1560 }
+const CAMERA = { x: 930, horizon: 380, endLine: 743, goalLine: 665, fieldWidth: 1340 }
 
 /** The field, in yards. Depth counts from the near end line. */
 const FIELD = { side: 53.3 / 2, endZone: 10, length: 120 }
@@ -168,7 +169,9 @@ const dots = (d: string, color: string, size: number, opacity = 1) =>
   `<path d="${d}" fill="none" stroke="${color}" stroke-width="${Number(size.toFixed(1))}"${opacity === 1 ? '' : ` stroke-opacity="${opacity}"`} stroke-linecap="round"/>`
 
 /** Where both light banks hang, in yards. They run along the sideline, so they lean toward the far end. */
-const BANK = { out: 72, near: 88, far: 122, top: 50, foot: 42.5, rows: 4, columns: 8 }
+const BANK = { out: 85, near: 88.5, far: 101.5, top: 56.5, foot: 43.6, rows: 7, columns: 5 }
+/** How bright each column of lamps is. The inner ones are softer, as text can cross them. */
+const SOFTEN = [1, 1, 0.9, 0.65, 0.4]
 
 /** A bank of lamps on its mast, on the left (-1) or the right (1). */
 function bank(side: -1 | 1): string {
@@ -186,8 +189,8 @@ function bank(side: -1 | 1): string {
     const along = (column + 0.5) / BANK.columns
     const pitch = (at(along, 1).y - at(along, 0).y) / BANK.rows
     const d = Array.from({ length: BANK.rows }, (_, row) => `M${point(along, (row + 0.5) / BANK.rows)}h.1`).join('')
-    halos += dots(d, GLOW, pitch * 1.7, 0.28)
-    lamps += dots(d, LAMP, pitch * 0.82)
+    halos += dots(d, GLOW, pitch * 1.4, 0.2)
+    lamps += dots(d, LAMP, pitch * 0.76, SOFTEN[column])
   }
   const middle = at(0.42, 0.5)
   const mast = at(0.2, 0.5)
@@ -196,14 +199,14 @@ function bank(side: -1 | 1): string {
   const lean = (Math.atan2(at(1, 0.5).y - at(0, 0.5).y, at(1, 0.5).x - at(0, 0.5).x) * 180) / Math.PI
 
   return [
-    `<circle cx="${middle.x.toFixed(0)}" cy="${middle.y.toFixed(0)}" r="250" fill="url(#glow)"/>`,
+    `<circle cx="${middle.x.toFixed(0)}" cy="${middle.y.toFixed(0)}" r="215" fill="url(#glow)"/>`,
     `<path d="M${legs.map(x => `${x.toFixed(1)} ${mast.y.toFixed(1)}V340`).join('M')}" stroke="#4a6257" stroke-width="3.5"/>`,
     `<path d="${braces}" fill="none" stroke="#3c5348" stroke-width="2"/>`,
     `<path d="M${point(-0.03, -0.06)}L${point(1.03, -0.06)}L${point(1.03, 1.06)}L${point(-0.03, 1.06)}Z" fill="#101c17"/>`,
     `<path d="${[0, 0.25, 0.5, 0.75, 1].map(rail).join('')}" stroke="#55695f" stroke-width="1.5"/>`,
     halos,
     lamps,
-    `<ellipse rx="150" ry="74" transform="translate(${middle.x.toFixed(0)} ${middle.y.toFixed(0)}) rotate(${lean.toFixed(1)})" fill="url(#halo)"/>`,
+    `<ellipse rx="88" ry="74" transform="translate(${middle.x.toFixed(0)} ${middle.y.toFixed(0)}) rotate(${lean.toFixed(1)})" fill="url(#halo)"/>`,
   ].join('')
 }
 
@@ -218,13 +221,11 @@ function random(seed: number): () => number {
   }
 }
 
-const SIDEBAR = 256
-
 /** A fade with no visible start or end. */
 const ease = (t: number) => t * t * (3 - 2 * t)
 
 /** How far from the middle the light is full, and where it has died away behind the words. */
-const LIGHT = { full: 690, gone: 412 }
+const LIGHT = { full: 640, gone: 418 }
 
 /** How brightly the scene is lit across the picture: 1 in the side gaps, 0 behind the words. */
 function litAt(x: number): number {
@@ -247,6 +248,7 @@ const between = (low: Rail, high: Rail, at: number): Rail => ({
 
 /** Yards between aisles, and how wide one is. */
 const AISLE = { every: 15, width: 1.5 }
+const NEAREST_SEAT = -9
 
 /**
  * Everyone in both decks. Each color and size is one path, with relative moves,
@@ -287,7 +289,7 @@ function deck(low: Rail, high: Rail, look: { rows: number; seat: number; seed: n
   const sit = (place: Place) => {
     const { x, y } = project(place)
     const light = litAt(x)
-    const isKept = next() < (x < SIDEBAR ? 0.36 : 0.3 + 0.64 * light)
+    const isKept = next() < 0.3 + 0.64 * light
     if (!isKept || x < 0 || x > WIDTH || y < 0) {
       return
     }
@@ -305,7 +307,7 @@ function deck(low: Rail, high: Rail, look: { rows: number; seat: number; seed: n
     const rail = between(low, high, (row + 0.6) / look.rows)
     const step = between(low, high, row / look.rows)
     if (row > 0) {
-      lines += `M${see([-step.out, 8, step.up])}L${see([-step.out, step.end, step.up])}L${see([step.out, step.end, step.up])}L${see([step.out, 8, step.up])}`
+      lines += `M${see([-step.out, NEAREST_SEAT, step.up])}L${see([-step.out, step.end, step.up])}L${see([step.out, step.end, step.up])}L${see([step.out, NEAREST_SEAT, step.up])}`
     }
     for (let across = -rail.out; across < rail.out; across += look.seat * 1.5) {
       sit([across + next(), rail.end, rail.up])
@@ -315,15 +317,15 @@ function deck(low: Rail, high: Rail, look: { rows: number; seat: number; seed: n
   for (const side of [-1, 1]) {
     for (let row = 0; row < look.rows; row += 1) {
       const rail = between(low, high, (row + 0.6) / look.rows)
-      for (let depth = 6 + next() * look.seat; depth < rail.end; depth += look.seat * (0.85 + next() * 0.3)) {
-        if (depth % AISLE.every > AISLE.width) {
+      for (let depth = NEAREST_SEAT + next() * look.seat; depth < rail.end; depth += look.seat * (0.85 + next() * 0.3)) {
+        if ((depth + AISLE.every) % AISLE.every > AISLE.width) {
           sit([side * rail.out, depth, rail.up + next() * 0.25])
         }
       }
     }
   }
   let aisles = ''
-  for (let depth = AISLE.every; depth < low.end; depth += AISLE.every) {
+  for (let depth = 0; depth < low.end; depth += AISLE.every) {
     for (const side of [-1, 1]) {
       aisles += outline([
         [side * low.out, depth, low.up], [side * low.out, depth + AISLE.width, low.up],
@@ -344,16 +346,16 @@ const scoreboard = (() => {
     `<text x="${x}" y="${y}" font-size="${size}" fill="${fill}">${text}</text>`
 
   return [
-    // Its own two legs, clear of the light mast.
-    '<path d="M1390 316V356M1468 316V356" stroke="#33493f" stroke-width="6"/>',
-    '<rect x="1362" y="230" width="134" height="90" rx="3" fill="#060d0a" stroke="#6f877b" stroke-width="3"/>',
-    '<path d="M1429 238V286M1370 291H1488" stroke="#33493f" stroke-width="1.5"/>',
+    // Its own two legs, clear of the light mast, and right of your longest messages.
+    '<path d="M1432 296V336M1490 296V336" stroke="#33493f" stroke-width="5"/>',
+    '<rect x="1406" y="220" width="110" height="78" rx="3" fill="#060d0a" stroke="#6f877b" stroke-width="3"/>',
+    '<path d="M1461 227V270M1412 274H1510" stroke="#33493f" stroke-width="1.5"/>',
     '<g font-family="system-ui,sans-serif" font-weight="700" text-anchor="middle">',
-    words(1396, 248, 11, '#dfe7e1', 'HOME'),
-    words(1462, 248, 11, '#dfe7e1', 'AWAY'),
-    words(1396, 282, 35, '#ffc53d', '24'),
-    words(1462, 282, 35, '#ffc53d', '17'),
-    words(1429, 309, 15, '#ffffff', '4TH  2:00'),
+    words(1434, 236, 10, '#dfe7e1', 'HOME'),
+    words(1488, 236, 10, '#dfe7e1', 'AWAY'),
+    words(1434, 266, 30, '#ffc53d', '24'),
+    words(1488, 266, 30, '#ffc53d', '17'),
+    words(1461, 290, 13, '#ffffff', '4TH  2:00'),
     '</g>',
   ].join('')
 })()
@@ -411,21 +413,19 @@ function fans(row: readonly Fan[], look: { coat: string; edge: string }): string
   ].join('')
 }
 
-// None stands higher than the end line. The left group is a little bigger, to
-// hold the scene when a side panel covers the scoreboard. The two before 260
-// show only with the sidebar closed, as do those just before 1360. The strip and
-// the message box always cover the middle, so nobody is drawn there.
+// None stands higher than the end line. The strip and the message box cover the
+// middle, so nobody is drawn there. The app blurs what is behind the strip, which
+// smears bright shapes, so the gold hats stay above it or to either side.
 const BACK_ROW: Fan[] = [
-  [70, 861, 19], [136, 857, 19], [204, 862, 19],
-  [286, 858, 20, true], [338, 862, 20], [392, 857, 20], [444, 861, 20, true], [494, 858, 20],
-  [1268, 861, 19], [1322, 858, 19],
-  [1376, 862, 19], [1428, 859, 19, true], [1481, 863, 19], [1533, 859, 19], [1585, 862, 19, true],
+  [52, 802, 23], [122, 797, 23, true], [194, 803, 23], [262, 798, 23],
+  [330, 797, 23, true], [397, 801, 23], [462, 798, 23],
+  [1282, 800, 22], [1346, 797, 22],
+  [1412, 801, 22], [1476, 797, 22, true], [1538, 802, 22], [1600, 798, 22],
 ]
 const FRONT_ROW: Fan[] = [
-  [40, 930, 32], [128, 926, 32], [216, 931, 32],
-  [306, 920, 35], [396, 914, 38, true], [484, 924, 34],
-  [1316, 929, 31],
-  [1402, 932, 31], [1487, 926, 32, true], [1571, 931, 31],
+  [40, 890, 39, true], [142, 893, 39], [243, 888, 40], [344, 886, 41], [448, 890, 39],
+  [1300, 893, 38],
+  [1404, 890, 38], [1504, 886, 39, true], [1602, 892, 38],
 ]
 
 const stop = (at: number, color: string, opacity = 1) =>
@@ -453,8 +453,8 @@ const lit = (id: string, bright: string, dim: string) =>
 
 type Lane = readonly [left: number, right: number]
 
-/** Clear of the words, which run from 522 to 1274, and of the cards around them. */
-const GAPS: readonly Lane[] = [[-90, 506], [1366, WIDTH + 90]]
+/** Either side of the chat in the usual layout, clear of its words, cards and messages. */
+const GAPS: readonly Lane[] = [[-90, 474], [1424, WIDTH + 90]]
 
 /**
  * One depth of snow. The wind carries it `drift` to the right as it falls the
@@ -467,6 +467,8 @@ type Snow = {
   sizes: readonly number[]
   /** Flakes of each size, for every 100 across. */
   thick: number
+  /** The least room between two of them, so none pair up into a blob. */
+  apart: number
   opacity: number
   drift: number
   seconds: number
@@ -474,21 +476,36 @@ type Snow = {
 }
 
 const SNOW: readonly Snow[] = [
-  { name: 'far', seed: 11, sizes: [2, 2.7], thick: 3.4, opacity: 0.4, drift: 60, seconds: 120, lanes: [[-60, WIDTH + 60]] },
-  { name: 'mid', seed: 29, sizes: [3.8, 4.8], thick: 4.4, opacity: 0.66, drift: 75, seconds: 78, lanes: GAPS },
-  { name: 'near', seed: 53, sizes: [6.6, 8.4], thick: 1.9, opacity: 0.88, drift: 90, seconds: 50, lanes: GAPS },
+  { name: 'far', seed: 11, sizes: [2, 2.7], thick: 3.4, apart: 18, opacity: 0.4, drift: 60, seconds: 120, lanes: [[-60, WIDTH + 60]] },
+  { name: 'mid', seed: 29, sizes: [3.8, 4.8], thick: 4.6, apart: 40, opacity: 0.66, drift: 75, seconds: 78, lanes: GAPS },
+  { name: 'near', seed: 53, sizes: [6.6, 8.4], thick: 2.1, apart: 70, opacity: 0.88, drift: 90, seconds: 50, lanes: GAPS },
 ]
 
 function snowfall(layer: Snow): string {
   const next = random(layer.seed)
+  const placed: [x: number, y: number][] = []
+  /** Whether a flake keeps its distance from the rest of its layer, copies included. */
+  const isClear = (x: number, y: number) =>
+    placed.every(([otherX, otherY]) =>
+      [-1, 0, 1].every(copy => Math.hypot(x - otherX - copy * layer.drift, y - otherY - copy * HEIGHT) > layer.apart),
+    )
   const flakes = layer.sizes.map(size => {
     let d = ''
     for (const [left, right] of layer.lanes) {
       const room = right - left - layer.drift
       for (let i = 0; i < (layer.thick * (right - left)) / 100; i += 1) {
         // Where it would be at the top of the picture, then moved along its fall.
-        const y = next() * HEIGHT
-        d += `M${(left + next() * room + (layer.drift * y) / HEIGHT).toFixed(0)} ${y.toFixed(0)}h0`
+        let x = 0
+        let y = 0
+        for (let attempt = 0; attempt < 30; attempt += 1) {
+          y = next() * HEIGHT
+          x = left + next() * room + (layer.drift * y) / HEIGHT
+          if (isClear(x, y)) {
+            break
+          }
+        }
+        placed.push([x, y])
+        d += `M${x.toFixed(0)} ${y.toFixed(0)}h0`
       }
     }
 
@@ -521,9 +538,9 @@ const DEFS = [
   lit('lower', '#1c4032', '#122b20'),
   lit('wall', '#4a7f68', '#1f4032'),
   lit('ground', '#1a3a2b', '#0c1e16'),
-  sweep('gold', 660, fromMiddle => mix(SOFT_GOLD, GOLD, ease(Math.min(1, Math.max(0, fromMiddle - 330) / 330)))),
+  sweep('gold', 600, fromMiddle => mix(SOFT_GOLD, GOLD, ease(Math.min(1, Math.max(0, fromMiddle - 445) / 95)))),
   // The crowd in front sinks into the dark, downward and toward the message box.
-  `<linearGradient id="foot" x1="0" y1="0" x2="0" y2="1">${stop(0, '#040a07', 0)}${stop(0.5, '#040a07', 0.8)}${stop(1, '#040a07')}</linearGradient>`,
+  `<linearGradient id="foot" x1="0" y1="0" x2="0" y2="1">${stop(0, '#040a07', 0)}${stop(0.2, '#040a07', 0.6)}${stop(0.4, '#040a07')}</linearGradient>`,
   `<linearGradient id="hush" gradientUnits="userSpaceOnUse" x1="400" y1="0" x2="1390" y2="0">${stop(0, '#040a07', 0)}${stop(0.05, '#040a07', 0.35)}${stop(0.125, '#040a07')}${stop(0.835, '#040a07')}${stop(0.93, '#040a07', 0.35)}${stop(1, '#040a07', 0)}</linearGradient>`,
   `<clipPath id="field"><path d="${outline(TURF)}"/></clipPath>`,
   '</defs>',
@@ -538,10 +555,10 @@ export const SCENE = [
   bank(-1),
   bank(1),
   band(UPPER_FOOT, RIM, 'url(#upper)', '#16332a'),
-  deck(UPPER_FOOT, RIM, { rows: 13, seat: 1.45, seed: 7 }),
+  deck(UPPER_FOOT, RIM, { rows: 12, seat: 1.5, seed: 7 }),
   band(LOWER_TOP, UPPER_FOOT, '#0a1a13', '#0a1a13'),
   band(WALL_TOP, LOWER_TOP, 'url(#lower)', '#122b20'),
-  deck(WALL_TOP, LOWER_TOP, { rows: 17, seat: 1.15, seed: 19 }),
+  deck(WALL_TOP, LOWER_TOP, { rows: 16, seat: 1.22, seed: 19 }),
   seated(),
   band(WALL_FOOT, WALL_TOP, 'url(#wall)', '#1f4032'),
   scoreboard,
@@ -551,18 +568,18 @@ export const SCENE = [
   shape([[-FIELD.side, 0], [FIELD.side, 0], [FIELD.side, FIELD.endZone], [-FIELD.side, FIELD.endZone]], 'url(#zone)'),
   // Where each bank's light lands, held inside the field.
   '<g clip-path="url(#field)">',
-  ...[380, CAMERA.x * 2 - 380].map(x => `<ellipse cx="${x}" cy="715" rx="190" ry="100" fill="url(#pool)"/>`),
+  ...[400, CAMERA.x * 2 - 400].map(x => `<ellipse cx="${x}" cy="653" rx="165" ry="88" fill="url(#pool)"/>`),
   '</g>',
   lettering,
   yardNumbers,
   `<path d="${Array.from({ length: 11 }, (_, i) => across(FIELD.endZone + i * 10)).join('')}" stroke="url(#chalk)" stroke-width="2.5"/>`,
   `<path d="${outline(TURF)}" fill="none" stroke="url(#chalk)" stroke-width="3.5"/>`,
   uprights,
-  box(0, 826, WIDTH, 174, 'url(#foot)'),
+  box(0, 752, WIDTH, 248, 'url(#foot)'),
   fans(BACK_ROW, { coat: '#07130e', edge: '#152b21' }),
   fans(FRONT_ROW, { coat: '#040a07', edge: '#12251c' }),
   // Fades the last coats out under the message box, so no edge shows beside it.
-  box(400, 880, 990, 120, 'url(#hush)'),
+  box(400, 850, 990, 150, 'url(#hush)'),
   ...SNOW.map(snowfall),
   '</svg>',
 ].join('')

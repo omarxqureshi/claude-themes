@@ -1,6 +1,8 @@
 // Measures how well text reads over a theme's scene, on every pixel the words
-// can cross in the usual layout, with the app's veil in place.
-// Usage: node preview/contrast.mjs [theme]. Needs Google Chrome and macOS.
+// can cross, with the app's veil in place and nothing typed.
+// Usage: node preview/contrast.mjs [theme] [layout] [--map]. Layouts: 0 sidebar
+// open (usual), 1 both bars closed, 2 side panel open, 3 both open.
+// Needs Google Chrome and macOS.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -8,14 +10,22 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const theme = process.argv[2] ?? 'game-day-next'
+const layout = Number(process.argv[3]) || 0
+const [name, LEFT, RIGHT] = [
+  ['usual', 451, 1256],
+  ['both bars closed', 317, 1123],
+  ['side panel open', 90, 896],
+  ['both bars open', 325, 1013],
+][layout]
+const output = `bare-${layout}`
 const here = fileURLToPath(new URL('.', import.meta.url))
 const temp = mkdtempSync(join(tmpdir(), 'scene-'))
 const run = (command, args) => execFileSync(command, args, { stdio: ['ignore', 'ignore', 'ignore'] })
 
-run('node', [join(here, 'make.mjs'), theme, '4'])
+run('node', [join(here, 'make.mjs'), theme, String(7 + layout), output])
 run('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [
   '--headless=new', '--disable-gpu', '--hide-scrollbars', `--user-data-dir=${join(temp, 'chrome')}`,
-  '--window-size=1440,961', `--screenshot=${join(temp, 'a.png')}`, `file://${join(here, `${theme}.html`)}`,
+  '--window-size=1440,960', `--screenshot=${join(temp, 'a.png')}`, `file://${join(here, `${output}.html`)}`,
 ])
 run('sips', ['-s', 'format', 'bmp', join(temp, 'a.png'), '--out', join(temp, 'a.bmp')])
 
@@ -35,24 +45,23 @@ const TEXT = { main: light([0xf1, 0xef, 0xe6]), muted: light([0xa8, 0xb2, 0xa7])
 
 // In points, below the mock's 56 point heading.
 const HEADING = 56
-const LEFT = 469
-const RIGHT = 1147
-function report(name, top, bottom) {
+const [top, bottom] = [49, 730]
+function report(name, from, to) {
   const seen = []
-  for (let y = top; y < bottom; y += 1) {
+  for (let y = from; y < to; y += 1) {
     for (let x = LEFT; x < RIGHT; x += 1) {
       seen.push(light(pixel(x, y + HEADING)))
     }
   }
   seen.sort((a, b) => b - a)
   const contrast = (text, behind) => ((text + 0.05) / (behind + 0.05)).toFixed(1)
-  const under = (100 * seen.filter(one => (TEXT.muted + 0.05) / (one + 0.05) < 4.495).length) / seen.length
-  console.log(`${name}: worst main ${contrast(TEXT.main, seen[0])}, worst muted ${contrast(TEXT.muted, seen[0])}, muted under 4.5 on ${under.toFixed(1)}% of it`)
+  const under = text => ((100 * seen.filter(one => (text + 0.05) / (one + 0.05) < 4.495).length) / seen.length).toFixed(1)
+  console.log(`  ${name}: main at worst ${contrast(TEXT.main, seen[0])}, under 4.5 on ${under(TEXT.main)}%. Muted at worst ${contrast(TEXT.muted, seen[0])}, under 4.5 on ${under(TEXT.muted)}%`)
 }
 
 // Where muted text falls short, as a grid of the text column, for `--map`.
 if (process.argv.includes('--map')) {
-  for (let y = 47; y < 742; y += 10) {
+  for (let y = top; y < bottom; y += 10) {
     let row = ''
     for (let x = LEFT; x < RIGHT; x += 8) {
       let worst = 0
@@ -64,6 +73,6 @@ if (process.argv.includes('--map')) {
   }
 }
 
-console.log(theme)
-report('above the lettering', 47, 655)
-report('across the lettering', 655, 742)
+console.log(`${theme}, ${name}`)
+report('whole page', top, bottom)
+report('above the word', top, 605)
