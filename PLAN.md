@@ -32,7 +32,7 @@ A new theme needs only a source file and a build, so the switcher and strip stay
 
 ## What will be visible
 
-Measured from one screenshot of your window (about 1440 x 905 points). Scene units are 1600 x 1000.
+Measured from screenshots of your window (about 1440 x 905 points), and confirmed in check-in 1. Scene units are 1600 x 1000. The app adds a 30% veil behind text that fades to nothing across the side gaps, and the sidebar is about 80% solid.
 
 | Area | Where | With a full page of text | What goes there |
 |---|---|---|---|
@@ -101,11 +101,12 @@ Each check-in ends with a preview, an install and a look in the real app. Then I
 
 ### Check-in 2: lights and PACKERS
 
-- Large white light banks in both gaps, two small ones far away, light pools on the turf, and the dim middle.
+- Large white light banks in both gaps, angled toward the field with rows of bulbs, two very faint ones far away, light pools on the turf, and the dim middle.
 - The left bank is at least as large and bright as the right one, to hold the scene when the right gap is covered.
 - PACKERS reuses the block letters and `paint()` from `source/game-day.ts`, turned to face the seats. It spans x 268-1592 at its base, so the P and S clear the text column in your usual layout.
 - P and S are full gold, `#ffb612`. A, C, K, E and R are dark gold, `#6e4f0b`, on darker turf, `#0f3022`.
 - **You check:** the field looks lit, and the middle letters still read as a word. They will be soft, at about 1.5:1 against the turf, which is the cost of keeping text readable over them.
+- Two versions of the middle letters to compare: dim alone, and dim with a thin, brighter gold outline. One is removed once you choose.
 
 ### Check-in 3: stands, scoreboard and fans
 
