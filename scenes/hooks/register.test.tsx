@@ -16,7 +16,7 @@ import {
   waitFor,
 } from './football'
 import { checkColors } from './make-colors.js'
-import { choices, currentId, listThemes, MORE, pick } from './themes'
+import { choices, currentId, listThemes, MORE, NO_THEME, pick } from './themes'
 
 const PLAN = 'mcp__ccd_turn__update_plan'
 const START = { cwd: '/', surface: 'desktop', isInteractive: true } as const
@@ -63,7 +63,13 @@ function engine(on: On, saved?: string) {
   const asked: string[][] = []
   const answers: string[] = []
   const box = { onShown: async () => {} }
-  mock.store(on, saved === undefined ? {} : { theme: saved })
+  // The store as one file that every session shares, so a test can write to it as another session would.
+  const store: Record<string, unknown> = saved === undefined ? {} : { theme: saved }
+  on('store.get', (_, e) => ({ value: store[e.key] }))
+  on('store.set', (_, e) => {
+    store[e.key] = e.value
+    return { value: undefined }
+  })
   on('command.register', () => ({ value: { command: 'scene' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
@@ -105,7 +111,7 @@ function engine(on: On, saved?: string) {
     log.push('clear')
     return { value: { isDrawn: false, reason: 'cleared' } }
   })
-  return { log, reads, clock, asked, answers, box }
+  return { log, reads, clock, asked, answers, box, store }
 }
 
 const items = (...status: ('pending' | 'in_progress' | 'completed')[]) =>
@@ -162,8 +168,54 @@ test('off restores the default look and is remembered', async ($, on) => {
 
   // The next session reads the same store.
   await $.session.start(START)
-  expect(log).toEqual(['set Packers', 'clear'])
+  // Set, not cleared, both times: a clear leaves colors that another session set.
+  expect(log).toEqual(['set Packers', 'set Default', 'set Default'])
   expect((await $.command.run({ ...TYPED, args: '' })).text).toMatch(/0\. Off, the default look \(current\)/)
+})
+
+test('off has no colors, backdrop or anything else of its own', () => {
+  expect(NO_THEME).toEqual({ colors: { v: 1, label: 'Default', inputs: {} } })
+})
+
+test('on, off and between themes, over and over, always ends on the last pick', async ($, on) => {
+  const { log } = engine(on)
+  await $.session.start(START)
+  const field = await $.ui.mount(BAND)
+  const isField = async () => (await field.find({ type: 'Svg' })) !== undefined
+
+  for (let round = 0; round < 5; round += 1) {
+    await $.command.run({ ...TYPED, args: 'off' })
+    expect(await isField()).toBe(false)
+    await $.command.run({ ...TYPED, args: 'packers' })
+    expect(await isField()).toBe(true)
+    await $.command.run({ ...TYPED, args: 'plain' })
+    expect(await isField()).toBe(false)
+  }
+  // All at once, without waiting for any of them.
+  const sent = ['packers', 'off', 'plain', 'packers', 'off', 'packers'].map(args => $.command.run({ ...TYPED, args }))
+  await Promise.all(sent)
+  expect(log.slice(-6)).toEqual(['set Packers', 'set Default', 'set Plain', 'set Packers', 'set Default', 'set Packers'])
+  expect(await isField()).toBe(true)
+  expect((await $.command.run({ ...TYPED, args: '' })).text).toMatch(/1\. Packers \(current\)/)
+  await field.unmount()
+})
+
+test('a choice made in another session is followed within a few seconds, once', async ($, on) => {
+  const { log, clock, store } = engine(on)
+  await $.session.start(START)
+  await clock.advance(10_000)
+  expect(log).toEqual(['set Packers'])
+
+  store.theme = 'off'
+  await clock.advance(10_000)
+  expect(log).toEqual(['set Packers', 'set Default'])
+  store.theme = 'plain'
+  await clock.advance(10_000)
+  // One that is broken is tried once, and the look in use stays.
+  store.theme = 'cut-short'
+  await clock.advance(10_000)
+  expect(log).toEqual(['set Packers', 'set Default', 'set Plain'])
+  expect((await $.command.run({ ...TYPED, args: '' })).text).toMatch(/Plain \(current\)/)
 })
 
 test('the last choice is there in the next session', async ($, on) => {
@@ -449,7 +501,7 @@ test('typing the command alone asks, marks the current theme and does what is pi
   answers.push('Packers')
   expect((await $.command.run({ ...TYPED, args: '' })).text).toBe('Packers is on.')
   expect(asked[4]?.at(-1)).toBe('Off (current)')
-  expect(log).toEqual(['set Packers', 'set Plain', 'clear', 'set Packers'])
+  expect(log).toEqual(['set Packers', 'set Plain', 'set Default', 'set Packers'])
 })
 
 test('closing the question changes nothing, drops no flag, and leaves numbers to type', async ($, on) => {
@@ -461,7 +513,7 @@ test('closing the question changes nothing, drops no flag, and leaves numbers to
   await strip.close()
   expect((await $.command.run({ ...TYPED, args: '0' })).text).toMatch(/default Claude Code look is back/)
   expect((await $.command.run({ ...TYPED, args: '1' })).text).toBe('Packers is on.')
-  expect(log).toEqual(['set Packers', 'clear', 'set Packers'])
+  expect(log).toEqual(['set Packers', 'set Default', 'set Packers'])
 })
 
 test('up to three themes fit in one question, and every one can be reached past that', () => {

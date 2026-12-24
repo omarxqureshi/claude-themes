@@ -4,6 +4,7 @@ Themes for the desktop Code tab, picked with `/scene`.
 
 - `/scene` asks which theme to use, and shows which one is on. If you close the question, it lists the themes by number.
 - `/scene <name or number>` switches. `/scene off` or `/scene 0` goes back to the default Claude Code look.
+- A switch in one session reaches your other open sessions within about three seconds.
 - `/scene preview` shows the flag, the whistle and the touchdown. Add `flag`, `whistle` or `touchdown` for just one.
 
 It isn't called `/theme` because Claude Code has its own `/theme`, and a mod can't take a built-in name.

@@ -102,3 +102,12 @@ export function toLook(id: string, file: ThemeFile): ThemeSetArgs {
     ...(file.scene && { backdrop: { scene: id, glass: file.scene.glass } }),
   }
 }
+
+/**
+ * Off: a theme with no colors of its own, so the app shows its own.
+ *
+ * Not `$.theme.clear()`. The desktop app keeps the last theme's colors for the
+ * whole window, and a clear only drops them if this same session set them. After a
+ * look at another session, the colors stayed. This drops them whoever set them.
+ */
+export const NO_THEME: ThemeSetArgs = { colors: { v: 1, label: 'Default', inputs: {} } }

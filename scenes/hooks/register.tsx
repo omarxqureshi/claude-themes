@@ -26,6 +26,7 @@ import {
   FIRST,
   listThemes,
   MORE,
+  NO_THEME,
   numbered,
   OFF,
   parseTheme,
@@ -40,6 +41,8 @@ import type { ThemeFile } from './themes'
 const PLAN_TOOL = 'mcp__ccd_turn__update_plan'
 // Kept in the store, so the choice lasts across sessions.
 const KEY = 'theme'
+/** How often an open session checks for a choice made in another one. */
+const FOLLOW_MS = 3000
 
 const drive = atom({ plugin: 'scenes', key: 'drive' } as const, EMPTY)
 const strip = atom({ plugin: 'scenes', key: 'strip' } as const, '')
@@ -59,6 +62,16 @@ async function themes($: EngineInterface): Promise<string[]> {
   return listThemes(await $.fs.list(`${$.plugin.root}/themes`))
 }
 
+// One switch at a time, in the order asked for, so the last pick is the one that stays.
+let queue: Promise<unknown> = Promise.resolve()
+
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const mine = queue.then(work)
+  queue = mine.catch(() => {})
+
+  return mine
+}
+
 /** Reads a theme and shows it. If any part fails, the look in use stays. */
 async function show($: EngineInterface, id: string): Promise<void> {
   const file = parseTheme(await $.fs.read(`${$.plugin.root}/themes/${id}.json`))
@@ -72,6 +85,36 @@ async function show($: EngineInterface, id: string): Promise<void> {
   }
   await update($, strip, () => file.strip ?? '')
 }
+
+async function hide($: EngineInterface): Promise<void> {
+  await $.theme.set(NO_THEME)
+  active = undefined
+  await update($, strip, () => '')
+}
+
+// The saved choice this session last acted on.
+let seen: string | undefined
+
+/** Remembers a choice made here. The other open sessions pick it up from the store. */
+async function save($: EngineInterface, id: string): Promise<void> {
+  seen = id
+  await $.store.set(KEY, id)
+}
+
+/** Takes over a choice made in another session, so they all look the same. */
+async function follow($: EngineInterface): Promise<void> {
+  const saved = await $.store.get(KEY)
+  const id = saved === undefined ? seen : currentId(String(saved))
+
+  if (id === undefined || id === seen) {
+    return
+  }
+  // Noted first, so a theme that won't load is tried once and not every few seconds.
+  seen = id
+  await (id === OFF ? hide($) : show($, id))
+}
+
+let following: { cancel: () => void } | undefined
 
 // The theme question is yours, so it gets no whistle.
 let isPicking = false
@@ -97,10 +140,12 @@ async function ask($: EngineInterface, ids: readonly string[]): Promise<string |
 }
 
 async function turnOff($: EngineInterface): Promise<string> {
-  active = undefined
-  await update($, strip, () => '')
-  await $.theme.clear()
-  await $.store.set(KEY, OFF)
+  try {
+    await hide($)
+  } catch (error) {
+    return `The theme could not be turned off: ${reasonOf(error)}`
+  }
+  await save($, OFF)
 
   return 'Themes are off, and the default Claude Code look is back. Type /scene to turn one on.'
 }
@@ -120,7 +165,7 @@ async function choose($: EngineInterface, typed: string, ids: readonly string[])
   } catch (error) {
     return `${title(id)} could not be loaded, so nothing changed: ${reasonOf(error)}`
   }
-  await $.store.set(KEY, id)
+  await save($, id)
 
   return `${title(id)} is on.`
 }
@@ -212,16 +257,20 @@ export const register: Register = on => {
     // So would a whistle for a box that is gone.
     await update($, drive, now => (now.wait === 'box' ? waitFor(now, undefined) : now))
 
-    if (chosen === OFF) {
-      await update($, strip, () => '')
-    } else {
+    seen = chosen
+    await inTurn(async () => {
       try {
-        await show($, chosen)
+        // Off is set too, or colors left over from another session would stay.
+        await (chosen === OFF ? hide($) : show($, chosen))
       } catch (error) {
         await update($, strip, () => '')
         $.ui.log(`The ${title(chosen)} theme did not load, so the default look is on: ${reasonOf(error)}`)
       }
-    }
+    })
+    following?.cancel()
+    following = $.clock.every(FOLLOW_MS, () => {
+      void inTurn(() => follow($)).catch(error => $.ui.log(`Could not follow the theme picked elsewhere: ${reasonOf(error)}`))
+    })
 
     return started
   })
@@ -246,7 +295,7 @@ export const register: Register = on => {
       text:
         wanted === undefined || wanted === ''
           ? `Nothing changed. To switch, type /scene and a number:\n${numbered(ids, active?.id)}`
-          : await choose($, wanted, ids),
+          : await inTurn(() => choose($, wanted, ids)),
     }
   })
 
