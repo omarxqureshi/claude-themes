@@ -9,3 +9,5 @@ Themes for the desktop Code tab. `/scene` lists them, `/scene <name>` switches, 
 To add a theme, add its source file and build. Nothing else needs to change.
 
 Check with `claude plugin validate .` and `claude plugin test .`.
+
+This folder is the source. The app loads the copy in `~/.claude/skills/scenes`, so edit here and run `./install.sh`. It builds and tests the mod, backs up the installed copy to `../backups/`, then replaces it. `node ../preview/make.mjs <name>` draws a theme behind a mock of the app window.

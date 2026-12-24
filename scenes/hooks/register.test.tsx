@@ -2,6 +2,8 @@ import type { FsEntry, On, ThemeSetArgs } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 
 import gameDay from '../source/game-day'
+import classic from '../source/game-day-classic'
+import next from '../source/game-day-next'
 import { drawField, finishTurn, progress, run } from './football'
 import { checkColors } from './make-colors.js'
 import { listThemes, pick } from './themes'
@@ -203,8 +205,17 @@ test('the strip has GB in both end zones until the ball takes the far one', () =
   expect(count(drawField({ steps: ['completed'], from: 0 }))).toBe(1)
 })
 
-test('Game Day is something the app will draw', () => {
-  expect(checkColors(gameDay.colors).filter(line => line.startsWith("Desktop won't paint"))).toEqual([])
-  expect(gameDay.scene.svg.length < 55_000).toBe(true)
-  expect(gameDay.scene.svg.includes('NaN')).toBe(false)
+test('every theme is something the app will draw', () => {
+  for (const theme of [gameDay, classic, next]) {
+    expect(checkColors(theme.colors).filter(line => line.startsWith("Desktop won't paint"))).toEqual([])
+    expect(theme.scene.svg.length < 55_000).toBe(true)
+    expect(theme.scene.svg.includes('NaN')).toBe(false)
+  }
+})
+
+test('Game Day Classic draws the scene and strip that Game Day had before the redesign', () => {
+  // The length of the scene as it was on 2026-12-23.
+  expect(classic.scene.svg.length).toBe(50_335)
+  expect(classic.strip).toBe('football')
+  expect(classic.colors.label).toBe('Game Day Classic')
 })

@@ -1,0 +1,54 @@
+// Draws a theme behind a mock of the app window, in four setups, to
+// preview/<theme>.html. Usage: node preview/make.mjs [theme]
+// The sizes are in points, from one screenshot of the real window. The side
+// panel's width and the narrowed chat are guesses.
+import { readFileSync, writeFileSync } from 'node:fs'
+
+const theme = process.argv[2] ?? 'game-day-next'
+const { scene } = JSON.parse(readFileSync(new URL(`../scenes/themes/${theme}.json`, import.meta.url), 'utf8'))
+const { drawField } = await import('../scenes/hooks/football.ts')
+const strip = drawField({ steps: ['completed', 'completed', 'in_progress', 'pending'], from: 0.25 })
+const { tint, opacity } = scene.glass
+const WINDOW = { width: 1440, height: 905 }
+
+const setups = [
+  { name: 'Usual layout, full page of text', sidebar: 234, panel: 0, text: true },
+  { name: 'Usual layout, empty chat', sidebar: 234, panel: 0, text: false },
+  { name: 'Side panel open', sidebar: 234, panel: 480, text: true },
+  { name: 'Sidebar closed', sidebar: 0, panel: 0, text: true },
+]
+
+const line = 'Sample reply text over the scene, to judge how easily it reads against the field and the stands behind it. '
+
+function mock({ name, sidebar, panel, text }) {
+  const chat = WINDOW.width - sidebar - panel
+  const column = Math.min(774, chat - 32)
+  const left = sidebar + (chat - column) / 2
+  const at = (x, y, w, h, more = '') => `position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;${more}`
+  const words = Array.from({ length: 11 }, (_, i) => `<p>${line}<span class="muted">Muted text looks like this.</span></p>`).join('')
+
+  return `<section><h2>${name}</h2><div class="window">
+<div class="scene">${scene.svg}</div>
+<div style="${at(0, 0, WINDOW.width, WINDOW.height, `background:${tint};opacity:${opacity}`)}"></div>
+${sidebar ? `<div style="${at(0, 0, sidebar, WINDOW.height, 'border-right:1px solid #ffffff22')}"><ul><li>New<li>Search<li>Projects<li>Your library<li>Scheduled</ul></div>` : ''}
+${text ? `<div class="words" style="${at(left + 20, 47, column - 97 * (column / 774), 690)}">${words}</div>` : ''}
+<div style="${at(sidebar, 0, chat, 47, 'border-bottom:1px solid #ffffff22')}"></div>
+<div class="strip" style="${at(left, 743, column, 68, 'background:#10231a;border-radius:14px;display:grid;place-items:center')}">${strip}</div>
+<div style="${at(left, 819, column, 45, 'background:#040a07;border:1px solid #ffffff33;border-radius:14px;box-sizing:border-box')}"></div>
+${panel ? `<div style="${at(WINDOW.width - panel, 0, panel, WINDOW.height, 'background:#0b1b13;border-left:1px solid #ffffff22')}"><p style="padding:16px 20px">Side panel</p></div>` : ''}
+</div></section>`
+}
+
+const only = process.argv[3]
+const shown = only === undefined ? setups : [setups[Number(only)]]
+const page = `<!doctype html><meta charset="utf-8"><title>${theme}</title><style>
+body{margin:0;background:#1b1b1b;color:#f1efe6;font:15px/22px system-ui}
+h2{font:600 22px/56px system-ui;margin:0 0 0 20px}
+.window{position:relative;width:${WINDOW.width}px;height:${WINDOW.height}px;overflow:hidden}
+.scene,.scene>svg{position:absolute;inset:0;width:100%;height:100%}
+.strip svg{display:block;max-width:100%;height:auto}
+.words{overflow:hidden}.words p{margin:0 0 16px}.muted{color:#a8b2a7}
+ul{list-style:none;margin:56px 0 0;padding:0 24px;line-height:34px}
+</style>${shown.map(mock).join('\n')}`
+writeFileSync(new URL(`./${theme}.html`, import.meta.url), page)
+console.log(`preview/${theme}.html`)
