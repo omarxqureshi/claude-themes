@@ -12,7 +12,7 @@ The current Game Day scene looks across the field from the side, with two warm l
 - **Dim the middle.** The field is bright in the side gaps and a darker green behind text.
 - **Centered for a large window with the sidebar open.**
 - **Balanced without the scoreboard.** The left side carries as much weight as the right, so the scene still works when a side panel covers the scoreboard.
-- **P and S in full gold, middle letters dimmed.** Muted text over the middle letters stays at 4.5:1 or better.
+- **One coat of gold across PACKERS,** brightest at the ends and softer in the middle. Main text stays at 4.5:1 or better over it. Muted text may fall below that there (changed after check-in 3).
 - **Original art only.** The photo is for mood and angle. No photo, tracing or logos. The scoreboard shows a plain made-up score, with no stadium name.
 - **Left out:** the current scene's camera flashes. They aren't in the new vision, and flashing is one of the things that can freeze a scene.
 
@@ -113,7 +113,7 @@ Each check-in ends with a preview, an install and a look in the real app. Then I
 - Rows, aisles and a dense crowd with about a quarter gold specks, equally full on both sides.
 - The scoreboard in the right gap, and the uprights at the far end.
 - Dark beanie silhouettes along the bottom, some with gold hats, low enough not to cover PACKERS. The left group is slightly larger, to balance the scoreboard.
-- As built, the scene is about 49,000 characters, which leaves about 6,000 for the snow.
+- Changed after check-in 3: blended PACKERS gold, a crowd that shrinks and dims with distance, no far lights, softer edges to the dimming, and faint yard numbers to the 50.
 - **You check:** the scene feels complete with the side panel open and the scoreboard hidden.
 
 ### Check-in 4: snow
@@ -135,7 +135,7 @@ Each check-in ends with a preview, an install and a look in the real app. Then I
   | Behind text | Color | Main text | Muted text |
   |---|---|---|---|
   | Brightest turf | `#24603f` | 8.8:1 | 4.6:1 |
-  | Middle PACKERS letters | `#6e4f0b` | 9.0:1 | 4.7:1 |
+  | Middle PACKERS letters | `#b8830f` | 4.5:1 or better | About 2.3:1, as agreed |
 
   White yard lines and light pools behind text get dimmed to the same 4.5:1 floor. A small snowflake can still dip below it for a moment as it passes behind a letter.
 - **Preview:** a mock window with a full page of text, an empty chat, the side panel open, and the sidebar closed.

@@ -92,20 +92,26 @@ const LETTERS: Record<string, number[][]> = {
   E: [[0, 0, 1.4, 7], [0, 0, 5, 1.3], [0, 2.9, 4.4, 4.1], [0, 5.7, 5, 7]],
   R: [[0, 0, 1.4, 7], [0, 0, 5, 1.3], [3.6, 0, 5, 4.1], [0, 2.9, 5, 4.1], [1.8, 3.9, 3.3, 3.9, 5, 7, 3.5, 7]],
   S: [[0, 0, 5, 1.3], [0, 0, 1.4, 4.1], [0, 2.9, 5, 4.1], [3.6, 2.9, 5, 7], [0, 5.7, 5, 7]],
+  0: [[0, 0, 1.4, 7], [3.6, 0, 5, 7], [0, 0, 5, 1.3], [0, 5.7, 5, 7]],
+  1: [[1.8, 0, 3.2, 7], [0.7, 0, 3.2, 1.3], [0.5, 5.7, 4.5, 7]],
+  2: [[0, 0, 5, 1.3], [3.6, 0, 5, 4.1], [0, 2.9, 5, 4.1], [0, 2.9, 1.4, 7], [0, 5.7, 5, 7]],
+  3: [[0, 0, 5, 1.3], [3.6, 0, 5, 7], [0.9, 2.9, 5, 4.1], [0, 5.7, 5, 7]],
+  4: [[0, 0, 1.4, 4.1], [0, 2.9, 5, 4.1], [3.6, 0, 5, 7]],
+  5: [[0, 0, 5, 1.3], [0, 0, 1.4, 4.1], [0, 2.9, 5, 4.1], [3.6, 2.9, 5, 7], [0, 5.7, 5, 7]],
 }
 
 /** Where the word lies: yards either side of the middle, and the depth of its top and foot. */
 const WORD = { text: 'PACKERS', half: 23.5, top: 8.5, foot: 1.5 }
 
-/** Some letters of the word, each corner set on the turf, facing the seats. */
-function paint(isPainted: (index: number) => boolean): string {
-  const cell = (WORD.half * 2) / (WORD.text.length * 6 - 1)
+/** Text painted on the turf, facing the seats, with every corner set on the field. */
+function paint(text: string, lie: { left: number; right: number; top: number; foot: number }): string {
+  const cell = (lie.right - lie.left) / (text.length * 6 - 1)
   const put = (index: number, x: number, y: number) =>
-    see([-WORD.half + (index * 6 + x) * cell, WORD.top + (y / 7) * (WORD.foot - WORD.top)])
+    see([lie.left + (index * 6 + x) * cell, lie.top + (y / 7) * (lie.foot - lie.top)])
 
-  return [...WORD.text]
+  return [...text]
     .flatMap((letter, i) =>
-      (isPainted(i) ? (LETTERS[letter] ?? []) : []).map(stroke => {
+      (LETTERS[letter] ?? []).map(stroke => {
         const [a = 0, b = 0, c = 0, d = 0, e, f, g, h] = stroke
         const corners =
           e === undefined || f === undefined || g === undefined || h === undefined
@@ -119,18 +125,25 @@ function paint(isPainted: (index: number) => boolean): string {
 }
 
 const GOLD = '#ffb612'
-/** As bright as gold can be with muted text over it still at 4.5:1. */
-const DIM_GOLD = '#6e4f0b'
+/**
+ * The gold in the middle of the word, where text can cross it. Main text stays
+ * near 4.5:1 there. Muted text falls below that, which was agreed.
+ */
+const SOFT_GOLD = '#b8830f'
 
-/** The first and last letters stand clear of the words, in full gold. The rest are dim. */
-function lettering(): string {
-  const isOuter = (i: number) => i === 0 || i === WORD.text.length - 1
+/** One coat of gold across the whole word, which softens from the ends to the middle. */
+const lettering = `<path d="${paint(WORD.text, { left: -WORD.half, right: WORD.half, top: WORD.top, foot: WORD.foot })}" fill="url(#gold)"/>`
 
-  return [
-    `<path d="${paint(i => !isOuter(i))}" fill="${DIM_GOLD}"/>`,
-    `<path d="${paint(isOuter)}" fill="${GOLD}"/>`,
-  ].join('')
-}
+/** Faint numbers by both sidelines, just past their lines. Beyond the 50 they would be specks. */
+const yardNumbers = `<path d="${[10, 20, 30, 40, 50]
+  .flatMap(yard =>
+    [-20.5, 20.5].map(middle => {
+      const line = FIELD.endZone + yard
+
+      return paint(String(yard), { left: middle - 3, right: middle + 3, top: line + 5.4, foot: line + 1.2 })
+    }),
+  )
+  .join('')}" fill="url(#chalk)" fill-opacity="0.8"/>`
 
 const LAMP = '#ffffff'
 const GLOW = '#e6f0ff'
@@ -179,11 +192,6 @@ function bank(side: -1 | 1): string {
   ].join('')
 }
 
-/** Two faint banks beyond the far end. Words run across them, so they only hint at lamps. */
-const farLamps = [700, 1160]
-  .map(x => dots([0, 1].flatMap(row => [0, 1, 2, 3, 4, 5].map(i => `M${x - 25 + i * 10} ${268 + row * 9}h.1`)).join(''), '#43524b', 5))
-  .join('')
-
 /** A small seeded generator, so the scene comes out the same every time. */
 function random(seed: number): () => number {
   let state = seed
@@ -197,18 +205,23 @@ function random(seed: number): () => number {
 
 const SIDEBAR = 256
 
+/** A fade with no visible start or end. */
+const ease = (t: number) => t * t * (3 - 2 * t)
+
+/** How far from the middle the light is full, and where it has died away behind the words. */
+const LIGHT = { full: 690, gone: 412 }
+
 /** How brightly the scene is lit across the picture: 1 in the side gaps, 0 behind the words. */
 function litAt(x: number): number {
-  const fromMiddle = Math.abs(x - CAMERA.x)
-
-  return Math.min(1, Math.max(0, (fromMiddle - 418) / 112))
+  return ease(Math.min(1, Math.max(0, (Math.abs(x - CAMERA.x) - LIGHT.gone) / (LIGHT.full - LIGHT.gone))))
 }
 
-/** Gold, then three coats, from the brightest seats to those behind the words. */
+/** Gold, then three coats, from the nearest and brightest seats to the farthest. */
 const CROWD = [
-  ['#e8a91c', '#8ea398', '#567063', '#0c1a14'],
-  ['#a87812', '#5f776b', '#3f584c', '#0c1a14'],
-  ['#674909', '#34503f', '#2a4537', '#0c1a14'],
+  ['#f0b11f', '#9db1a6', '#5f7a6d', '#0c1a14'],
+  ['#c98f18', '#768e82', '#4b6659', '#0c1a14'],
+  ['#96690f', '#54695f', '#375044', '#0c1a14'],
+  ['#5f4309', '#2f493b', '#284034', '#0e1f17'],
 ] as const
 
 const between = (low: Rail, high: Rail, at: number): Rail => ({
@@ -221,13 +234,31 @@ const between = (low: Rail, high: Rail, at: number): Rail => ({
 const AISLE = { every: 15, width: 1.5 }
 
 /**
+ * Everyone in both decks. Each color and size is one path, with relative moves,
+ * which keeps the scene short.
+ */
+const crowd = new Map<string, { d: string; x: number; y: number }>()
+
+/** The crowd, once both decks have been filled. */
+function seated(): string {
+  const paths = [...crowd].map(([key, { d }]) => {
+    const [color = '', size = ''] = key.split(' ')
+
+    return `<path d="${d}" stroke="${color}" stroke-width="${size}"/>`
+  })
+
+  return `<g fill="none" stroke-linecap="round">${paths.join('')}</g>`
+}
+
+/** The sizes a head is drawn at. */
+const SIZES = [1.8, 2.6, 3.5, 4.6]
+
+/**
  * A deck of seats: rows, aisles and a crowd, about a quarter of it in gold. The
- * crowd is full in the side gaps, and thins and dims toward the words.
+ * nearest are large, bright and full. They shrink, dim and thin with distance.
  */
 function deck(low: Rail, high: Rail, look: { rows: number; seat: number; seed: number }): string {
   const next = random(look.seed)
-  // Each color and size is one path. The moves are relative, which keeps it short.
-  const crowd = new Map<string, { d: string; x: number; y: number }>()
   const add = (color: string, size: number, x: number, y: number) => {
     const key = `${color} ${size}`
     const path = crowd.get(key) ?? { d: 'M0 0', x: 0, y: 0 }
@@ -241,15 +272,18 @@ function deck(low: Rail, high: Rail, look: { rows: number; seat: number; seed: n
   const sit = (place: Place) => {
     const { x, y } = project(place)
     const light = litAt(x)
-    const isKept = next() < (x < SIDEBAR ? 0.36 : 0.24 + 0.72 * light)
+    const isKept = next() < (x < SIDEBAR ? 0.36 : 0.3 + 0.64 * light)
     if (!isKept || x < 0 || x > WIDTH || y < 0) {
       return
     }
-    const yard = (SCALE * BACK) / (BACK + place[1])
-    const size = Math.min(6, Math.max(3, Math.round(yard * look.seat * 0.4)))
+    // No two heads quite alike: each is a little nearer or farther than its seat.
+    const yard = ((SCALE * BACK) / (BACK + place[1])) * (0.78 + next() * 0.44)
+    const size = SIZES.find(one => yard * look.seat * 0.4 <= one) ?? 5.6
+    const glow = light * Math.min(1, yard / 13) + (next() - 0.5) * 0.3 * light
+    const tier = glow > 0.66 ? 0 : glow > 0.38 ? 1 : glow > 0.12 ? 2 : 3
     const pick = next()
     const coat = pick < 0.25 ? 0 : pick < 0.5 ? 1 : pick < 0.8 ? 2 : 3
-    add(CROWD[light > 0.7 ? 0 : light > 0.2 ? 1 : 2][coat], size, x, y)
+    add(CROWD[tier][coat], size, x, y)
   }
   let lines = ''
   for (let row = 0; row < look.rows; row += 1) {
@@ -286,11 +320,6 @@ function deck(low: Rail, high: Rail, look: { rows: number; seat: number; seed: n
   return [
     `<path d="${lines}" fill="none" stroke="#06100c" stroke-opacity="0.35" stroke-width="1.5"/>`,
     `<path d="${aisles}" fill="#0a1712"/>`,
-    ...[...crowd].map(([key, { d }]) => {
-      const [color = '', size = '3'] = key.split(' ')
-
-      return dots(d, color, Number(size))
-    }),
   ].join('')
 }
 
@@ -387,30 +416,42 @@ const FRONT_ROW: Fan[] = [
 const stop = (at: number, color: string, opacity = 1) =>
   `<stop offset="${at}" stop-color="${color}"${opacity === 1 ? '' : ` stop-opacity="${opacity}"`}/>`
 
-/** Lit in the side gaps, dim behind the words, and the same on both sides. */
-const lit = (id: string, bright: string, dim: string) => {
-  // The words run from 522 to 1274. The dim part starts a little outside them.
-  const from = 150
-  const to = CAMERA.x * 2 - from
-  const at = (x: number) => Number(((x - from) / (to - from)).toFixed(3))
+/** Two colors, mixed. */
+function mix(from: string, to: string, at: number): string {
+  const part = (color: string, i: number) => parseInt(color.slice(1 + i * 2, 3 + i * 2), 16)
 
-  return `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${from}" y1="0" x2="${to}" y2="0">${[
-    stop(at(400), bright), stop(at(512), dim), stop(at(1348), dim), stop(at(1460), bright),
-  ].join('')}</linearGradient>`
+  return `#${[0, 1, 2].map(i => Math.round(part(from, i) + (part(to, i) - part(from, i)) * at).toString(16).padStart(2, '0')).join('')}`
 }
+
+/** A color that runs across the picture, the same on both sides of the middle. */
+function sweep(id: string, reach: number, color: (fromMiddle: number) => string): string {
+  const steps = [-1, -0.9, -0.8, -0.7, -0.6, -0.5, 0.5, 0.6, 0.7, 0.8, 0.9, 1]
+
+  return `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${CAMERA.x - reach}" y1="0" x2="${CAMERA.x + reach}" y2="0">${steps
+    .map(at => stop(Number(((at + 1) / 2).toFixed(2)), color(Math.abs(at) * reach)))
+    .join('')}</linearGradient>`
+}
+
+/** Lit in the side gaps, and dim behind the words. */
+const lit = (id: string, bright: string, dim: string) =>
+  sweep(id, LIGHT.full, fromMiddle => mix(dim, bright, litAt(CAMERA.x + fromMiddle)))
 
 const DEFS = [
   '<defs>',
   `<radialGradient id="glow">${stop(0, GLOW, 0.42)}${stop(0.3, GLOW, 0.15)}${stop(0.65, GLOW, 0.035)}${stop(1, GLOW, 0)}</radialGradient>`,
   `<radialGradient id="halo">${stop(0, GLOW, 0.42)}${stop(0.5, GLOW, 0.14)}${stop(1, GLOW, 0)}</radialGradient>`,
   `<radialGradient id="pool">${stop(0, '#e9ffe9', 0.4)}${stop(0.5, '#e9ffe9', 0.16)}${stop(1, '#e9ffe9', 0)}</radialGradient>`,
-  lit('turf', '#469c68', '#1c4f34'),
-  lit('zone', '#2c7149', '#0f3022'),
+  lit('turf', '#4ba56f', '#1c4f34'),
+  lit('zone', '#2f784e', '#0f3022'),
   lit('chalk', '#f4f6f1', '#3d5d4c'),
   lit('upper', '#27523f', '#16332a'),
   lit('lower', '#1c4032', '#122b20'),
   lit('wall', '#4a7f68', '#1f4032'),
   lit('ground', '#1a3a2b', '#0c1e16'),
+  sweep('gold', 660, fromMiddle => mix(SOFT_GOLD, GOLD, ease(Math.min(1, Math.max(0, fromMiddle - 330) / 330)))),
+  // The crowd in front sinks into the dark, downward and toward the message box.
+  `<linearGradient id="foot" x1="0" y1="0" x2="0" y2="1">${stop(0, '#040a07', 0)}${stop(0.5, '#040a07', 0.8)}${stop(1, '#040a07')}</linearGradient>`,
+  `<linearGradient id="hush" gradientUnits="userSpaceOnUse" x1="400" y1="0" x2="1390" y2="0">${stop(0, '#040a07', 0)}${stop(0.05, '#040a07', 0.35)}${stop(0.125, '#040a07')}${stop(0.835, '#040a07')}${stop(0.93, '#040a07', 0.35)}${stop(1, '#040a07', 0)}</linearGradient>`,
   `<clipPath id="field"><path d="${outline(TURF)}"/></clipPath>`,
   '</defs>',
 ].join('')
@@ -419,7 +460,6 @@ export const SCENE = [
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDTH} ${HEIGHT}" preserveAspectRatio="xMidYMid slice">`,
   DEFS,
   box(0, 0, WIDTH, HEIGHT, '#07130e'),
-  farLamps,
   // The masts first, so the stands hide their feet.
   bank(-1),
   bank(1),
@@ -428,6 +468,7 @@ export const SCENE = [
   band(LOWER_TOP, UPPER_FOOT, '#0a1a13', '#0a1a13'),
   band(WALL_TOP, LOWER_TOP, 'url(#lower)', '#122b20'),
   deck(WALL_TOP, LOWER_TOP, { rows: 17, seat: 1.15, seed: 19 }),
+  seated(),
   band(WALL_FOOT, WALL_TOP, 'url(#wall)', '#1f4032'),
   scoreboard,
   // The ground between the wall and the field.
@@ -436,16 +477,18 @@ export const SCENE = [
   shape([[-FIELD.side, 0], [FIELD.side, 0], [FIELD.side, FIELD.endZone], [-FIELD.side, FIELD.endZone]], 'url(#zone)'),
   // Where each bank's light lands, held inside the field.
   '<g clip-path="url(#field)">',
-  ...[380, CAMERA.x * 2 - 380].map(x => `<ellipse cx="${x}" cy="715" rx="150" ry="95" fill="url(#pool)"/>`),
+  ...[380, CAMERA.x * 2 - 380].map(x => `<ellipse cx="${x}" cy="715" rx="190" ry="100" fill="url(#pool)"/>`),
   '</g>',
-  lettering(),
+  lettering,
+  yardNumbers,
   `<path d="${Array.from({ length: 11 }, (_, i) => across(FIELD.endZone + i * 10)).join('')}" stroke="url(#chalk)" stroke-width="2.5"/>`,
   `<path d="${outline(TURF)}" fill="none" stroke="url(#chalk)" stroke-width="3.5"/>`,
   uprights,
-  // The dark of the crowd between the two groups, under the message box.
-  box(0, 900, WIDTH, 100, '#040a07'),
+  box(0, 826, WIDTH, 174, 'url(#foot)'),
   fans(BACK_ROW, { coat: '#07130e', edge: '#152b21' }),
   fans(FRONT_ROW, { coat: '#040a07', edge: '#12251c' }),
+  // Fades the last coats out under the message box, so no edge shows beside it.
+  box(400, 880, 990, 120, 'url(#hush)'),
   '</svg>',
 ].join('')
 
