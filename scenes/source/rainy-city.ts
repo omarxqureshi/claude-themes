@@ -144,11 +144,11 @@ const city = [
 ].join('')
 
 const deco = [
-  `<circle cx="${DECO_AXIS}" cy="306" r="80" fill="url(#red)"/>`,
+  `<circle cx="${DECO_AXIS}" cy="306" r="40" fill="url(#red)"/>`,
   `<path d="${blocksPath(DECO, 690)}M1506 326V300H1517V326Z" fill="url(#deco)"/>`,
   // Stone piers up the middle, catching a little light.
   `<path d="M1501 356V690M1511.5 330V690M1522 356V690" stroke="#335a87" stroke-opacity="0.35" stroke-width="1.5"/>`,
-  `<path d="M1452 566H1572M1463 462H1560M1473 398H1550M1485 352H1538M1496 326H1527" stroke="#5b86b8" stroke-opacity="0.5"/>`,
+  `<path d="M1452 566H1572M1463 462H1560M1473 398H1550M1485 352H1538M1496 326H1527" stroke="#5b86b8" stroke-opacity="0.35"/>`,
   // Each tier's windows stop where the wider one below it begins.
   ...DECO.slice(0, 4).map((tier, i) =>
     windows([tier], DECO[i - 1]?.[2] ?? 690, { across: 8, down: 11, width: 4, height: 6, lit: 0.34 + i * 0.05 }, 15 + i * 10, ['#ffc766', '#b08442', '#9cc2f2'])),
@@ -295,17 +295,22 @@ const TAIL = 'M1543 790C1556 791 1561 804 1561 820C1561 836 1563 849 1571 855'
 
 const cat = [
   `<ellipse cx="1508" cy="799" rx="62" ry="5" fill="#000" fill-opacity="0.45" filter="url(#soft)"/>`,
+  // The tail comes out from behind. The lamp lights its left side and the city its right:
+  // two colored strokes, one nudged each way, under a narrower dark one.
+  `<g fill="none" stroke-linecap="round" filter="url(#fuzz)"><path d="${TAIL}" transform="translate(-.7)" stroke="#d98f4e" stroke-width="9.5"/><path d="${TAIL}" transform="translate(.9)" stroke="#86aedd" stroke-width="9.5"/><path d="${TAIL}" transform="translate(-.1)" stroke="#080d17" stroke-width="7.6"/></g>`,
   `<path d="${CAT}" fill="url(#fur)" filter="url(#fuzz)"/>`,
   '<g clip-path="url(#cat)">',
   // Light on the fur itself, from the lamp on one side and the city on the other.
   `<path d="${BACK}" fill="none" stroke="url(#cat-warm)" stroke-width="7" filter="url(#soft)"/>`,
   `<path d="${BACK}" fill="none" stroke="url(#cat-cool)" stroke-width="7" filter="url(#soft)"/>`,
+  // A bright, narrow line of each at the very edge.
+  `<g fill="none" stroke-width="4.4" filter="url(#fuzz)"><path d="${BACK}" stroke="url(#cat-warm)"/><path d="${BACK}" stroke="url(#cat-cool)"/></g>`,
   // The haunch and the foreleg, only just there.
   '<path d="M1504 797C1496 774 1508 752 1532 753M1484 793C1486 772 1486 756 1482 742" fill="none" stroke="#6f93c4" stroke-opacity="0.16" stroke-width="4" filter="url(#soft)"/>',
   '</g>',
-  // The tail over the sill, with a little of the city's light along it. The shader sways it.
-  `<g fill="none" stroke-linecap="round"><path d="${TAIL}" stroke="url(#tail)" stroke-width="9.5"/><path d="${TAIL}" transform="translate(2.2 -.6)" stroke="#8db9ee" stroke-opacity="0.09" stroke-width="4.5"/><path d="${TAIL}" transform="translate(3 -.9)" stroke="#8db9ee" stroke-opacity="0.13" stroke-width="2.4"/></g>`,
-  '<path d="M1465 684.5Q1468 681 1472 684Q1469 687.6 1465 684.5Z" fill="#e3b04c"/><path d="M1467.4 682.4V686.6" stroke="#0a0f18" stroke-width="1.4"/>',
+  // Whiskers and the eye, which is what you notice first.
+  '<path d="M1459 692Q1450 689 1441 689.5M1458.5 694Q1449 694 1440 695.5M1459 696Q1451 699 1443 702" fill="none" stroke="#dbe5f2" stroke-opacity="0.42" stroke-width="0.8" stroke-linecap="round"/>',
+  '<ellipse cx="1467.6" cy="683.6" rx="3.9" ry="4.2" fill="#ffd52a"/><ellipse cx="1467" cy="683.6" rx="1.5" ry="2.7" fill="#0a0d14"/><circle cx="1468.6" cy="682" r="0.8" fill="#fffbe0"/>',
 ].join('')
 
 /** Coffee on the desk, clear of the message box and below the cat. */
@@ -321,13 +326,13 @@ const DEFS = [
   '<defs>',
   BELL,
   // In sRGB, or the darkest colors would band.
-  ...[['fuzz', 0.6], ['soft', 2], ['bloom', 6], ['haze', 20]].map(([id, size]) =>
+  ...[['fuzz', 0.6], ['wet', 1.1], ['soft', 2], ['bloom', 6], ['haze', 20]].map(([id, size]) =>
     `<filter id="${id}" x="-40%" y="-40%" width="180%" height="180%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="${size}"/></filter>`),
   down('sky', VIEW.top, VIEW.shore, stop(0, '#0b1731') + stop(0.4, '#13264a') + stop(0.68, '#263f68') + stop(0.86, '#4a4870') + stop(1, '#8a5470')),
   down('far', 480, 690, stop(0, '#1f3a60') + stop(0.6, '#2b3a60') + stop(1, '#4d3c5c')),
   down('mid', 520, 690, stop(0, '#101f3c') + stop(1, '#1b2140')),
   down('water', VIEW.shore, VIEW.sill, stop(0, '#4b3b58') + stop(0.12, '#22304f') + stop(0.5, '#142240') + stop(1, '#0d1830')),
-  across('deco', 1452, 1572, stop(0, '#1a3358') + stop(0.5, '#23446f') + stop(1, '#15294a')),
+  across('deco', 1452, 1572, stop(0, '#13274a') + stop(0.5, '#1a3459') + stop(1, '#0f1f3b')),
   across('tower', 300, 408, stop(0, '#070f1f') + stop(1, '#0d1a33')),
   across('wall', 0, WIDTH, stop(0, '#080f1d') + stop(0.27, '#101c31') + stop(0.32, '#0c1729') + stop(1, '#0c1729')),
   down('warm-edge', 600, 797, stop(0, '#d9a266', 0) + stop(1, '#d9a266', 0.75)),
@@ -336,16 +341,17 @@ const DEFS = [
   across('ledge-edge', 0, WIDTH, stop(0, '#6d4b31', 0.5) + stop(0.27, '#d49a5c') + stop(0.42, '#7a5538', 0.6) + stop(1, '#6a5548', 0.55)),
   glow('gold', '#ffcf73', 0.85), glow('white', '#eaf3ff', 0.85), glow('rose', '#ee5a86', 0.75), glow('amber', '#ff9f57', 0.8), glow('red', '#ff4458', 0.42),
   `<radialGradient id="pool">${stop(0, '#ffbd68', 0.62)}${stop(0.35, '#e0914a', 0.34)}${stop(0.7, '#a8602e', 0.1)}${stop(1, '#a8602e', 0)}</radialGradient>`,
-  down('beam', 84, 262, stop(0, '#ffe2a6', 0.62) + stop(0.4, '#ffc877', 0.24) + stop(1, '#ffb45c', 0)),
+  down('beam', 84, 262, stop(0, '#ffb866', 0.66) + stop(0.4, '#ff9d45', 0.27) + stop(1, '#f58432', 0)),
   across('stem', LAMP.x - 4.5, LAMP.x + 4.5, stop(0, '#9c927d') + stop(0.45, '#f3ead3') + stop(1, '#a89c84')),
   across('base', LAMP.x - 39, LAMP.x + 39, stop(0, '#8e8471') + stop(0.4, '#d5cab2') + stop(0.75, '#ddcda9') + stop(1, '#948668')),
   across('shade', -46, 46, stop(0, '#a89c84') + stop(0.3, '#e9dfc8') + stop(0.62, '#cfc3aa') + stop(1, '#94876f')),
-  down('shade-warm', 30, 92, stop(0, '#ffdf9a', 0) + stop(1, '#ffdf9a', 0.72)),
-  `<radialGradient id="bulb">${stop(0, '#ffffff')}${stop(0.5, '#fff6dc')}${stop(1, '#ffe09a')}</radialGradient>`,
+  down('shade-warm', 30, 92, stop(0, '#ffd088', 0) + stop(1, '#ffd088', 0.72)),
+  // Warmer than they should look: the app lays its dark blue tint over the lamp, which
+  // turns white gray and pale yellow green.
+  `<radialGradient id="bulb">${stop(0, '#fff1cf')}${stop(0.6, '#ffebbf')}${stop(1, '#ffd48c')}</radialGradient>`,
   down('fur', 650, 797, stop(0, '#0d131f') + stop(1, '#070b13')),
-  across('cat-warm', 1452, 1486, stop(0, '#e9a45c', 0.9) + stop(0.5, '#e9a45c', 0.45) + stop(1, '#e9a45c', 0)),
-  across('cat-cool', 1496, 1552, stop(0, '#8db9ee', 0) + stop(0.35, '#8db9ee', 0.55) + stop(1, '#8db9ee', 0.8)),
-  across('tail', 1541, 1574, stop(0, '#070b13') + stop(1, '#0a101c')),
+  across('cat-warm', 1452, 1486, stop(0, '#f2a65a') + stop(0.55, '#f2a65a', 0.75) + stop(1, '#f2a65a', 0)),
+  across('cat-cool', 1496, 1552, stop(0, '#8db9ee', 0) + stop(0.13, '#8db9ee', 0.75) + stop(1, '#8db9ee', 0.9)),
   across('cup', 1478, 1539, stop(0, '#b78f69') + stop(0.4, '#8f7360') + stop(1, '#4b403c')),
   across('saucer', 1465, 1551, stop(0, '#a07d5f') + stop(1, '#51463f')),
   // The dark behind the words, with no edge to it.
@@ -364,10 +370,11 @@ const SCENE = [
   box(0, 0, WIDTH, HEIGHT, '#080f1d'),
   '<g clip-path="url(#glass)">',
   box(0, VIEW.top, WIDTH, 600, 'url(#sky)'),
-  `<g id="city" filter="url(#fuzz)">${city}</g>`,
-  deco,
+  // A touch out of focus, as buildings are through wet glass.
+  `<g id="city" filter="url(#wet)">${city}</g>`,
+  `<g filter="url(#wet)">${deco}</g>`,
   water,
-  tower,
+  `<g filter="url(#wet)">${tower}</g>`,
   SHORE,
   box(452, VIEW.top, 995, 705, 'url(#hush)'),
   // The lamp again, faint in the glass, turned around as a mirror does.
