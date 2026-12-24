@@ -119,6 +119,7 @@ Each check-in ends with a preview, an install and a look in the real app. Then I
 ### Check-in 4: snow
 
 - Three depths with a slight wind. Only the smallest flakes pass behind text.
+- As built: three moving groups and no mask. The large flakes have their own lanes in the side gaps. The scene is about 53,800 of the 55,000 characters allowed, so anything added to it later needs something else trimmed. Check-in 5's animations are in the strip, so they don't count toward this.
 - **You check:** the snow has depth, doesn't distract, and is still moving after 10 minutes.
 
 ### Check-in 5: main theme, then touchdown and flag

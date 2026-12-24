@@ -1,8 +1,8 @@
 import { makeColors } from '../hooks/make-colors.js'
 
 // The Game Day redesign, being built one check-in at a time (see PLAN.md).
-// Done: the camera angle (locked), the lights, the lettering, the stands, the
-// scoreboard and the fans. The snow comes next.
+// Only the three layers of snow move. Everything else is still, which keeps the
+// app from holding the scene still for being too heavy.
 //
 // The app lays a 30% veil over the chat, which fades out across the side gaps.
 // So the gaps can be bright, and everything behind the words has a ceiling:
@@ -42,7 +42,22 @@ function see(place: Place): string {
   return `${x.toFixed(1)} ${y.toFixed(1)}`
 }
 
-const outline = (places: readonly Place[]) => `M${places.map(see).join('L')}Z`
+/** A closed shape, written short: a level edge needs only its new x. */
+function outline(places: readonly Place[]): string {
+  let level = ''
+
+  return `${places
+    .map((place, i) => {
+      const { x, y } = project(place)
+      const right = String(Number(x.toFixed(1)))
+      const down = String(Number(y.toFixed(1)))
+      const isLevel = down === level
+      level = down
+
+      return i === 0 ? `M${right} ${down}` : isLevel ? `H${right}` : `L${right} ${down}`
+    })
+    .join('')}Z`
+}
 const shape = (places: readonly Place[], fill: string) => `<path d="${outline(places)}" fill="${fill}"/>`
 /** The same shape on both sides of the field. */
 const both = (places: readonly Place[], fill: string) =>
@@ -106,8 +121,8 @@ const WORD = { text: 'PACKERS', half: 23.5, top: 8.5, foot: 1.5 }
 /** Text painted on the turf, facing the seats, with every corner set on the field. */
 function paint(text: string, lie: { left: number; right: number; top: number; foot: number }): string {
   const cell = (lie.right - lie.left) / (text.length * 6 - 1)
-  const put = (index: number, x: number, y: number) =>
-    see([lie.left + (index * 6 + x) * cell, lie.top + (y / 7) * (lie.foot - lie.top)])
+  const put = (index: number, x: number, y: number): Place =>
+    [lie.left + (index * 6 + x) * cell, lie.top + (y / 7) * (lie.foot - lie.top)]
 
   return [...text]
     .flatMap((letter, i) =>
@@ -118,7 +133,7 @@ function paint(text: string, lie: { left: number; right: number; top: number; fo
             ? [[a, b], [c, b], [c, d], [a, d]]
             : [[a, b], [c, d], [e, f], [g, h]]
 
-        return `M${corners.map(([x = 0, y = 0]) => put(i, x, y)).join('L')}Z`
+        return outline(corners.map(([x = 0, y = 0]) => put(i, x, y)))
       }),
     )
     .join('')
@@ -436,6 +451,64 @@ function sweep(id: string, reach: number, color: (fromMiddle: number) => string)
 const lit = (id: string, bright: string, dim: string) =>
   sweep(id, LIGHT.full, fromMiddle => mix(dim, bright, litAt(CAMERA.x + fromMiddle)))
 
+type Lane = readonly [left: number, right: number]
+
+/** Clear of the words, which run from 522 to 1274, and of the cards around them. */
+const GAPS: readonly Lane[] = [[-90, 506], [1366, WIDTH + 90]]
+
+/**
+ * One depth of snow. The wind carries it `drift` to the right as it falls the
+ * height of the picture. A copy starts where the first will end, so it loops with
+ * no seam. A flake stays in its lane all the way down, so no mask is needed.
+ */
+type Snow = {
+  name: string
+  seed: number
+  sizes: readonly number[]
+  /** Flakes of each size, for every 100 across. */
+  thick: number
+  opacity: number
+  drift: number
+  seconds: number
+  lanes: readonly Lane[]
+}
+
+const SNOW: readonly Snow[] = [
+  { name: 'far', seed: 11, sizes: [2, 2.7], thick: 3.4, opacity: 0.4, drift: 60, seconds: 120, lanes: [[-60, WIDTH + 60]] },
+  { name: 'mid', seed: 29, sizes: [3.8, 4.8], thick: 4.4, opacity: 0.66, drift: 75, seconds: 78, lanes: GAPS },
+  { name: 'near', seed: 53, sizes: [6.6, 8.4], thick: 1.9, opacity: 0.88, drift: 90, seconds: 50, lanes: GAPS },
+]
+
+function snowfall(layer: Snow): string {
+  const next = random(layer.seed)
+  const flakes = layer.sizes.map(size => {
+    let d = ''
+    for (const [left, right] of layer.lanes) {
+      const room = right - left - layer.drift
+      for (let i = 0; i < (layer.thick * (right - left)) / 100; i += 1) {
+        // Where it would be at the top of the picture, then moved along its fall.
+        const y = next() * HEIGHT
+        d += `M${(left + next() * room + (layer.drift * y) / HEIGHT).toFixed(0)} ${y.toFixed(0)}h0`
+      }
+    }
+
+    return `<path d="${d}" stroke-width="${size}"/>`
+  })
+
+  return [
+    `<g class="${layer.name}" fill="none" stroke="#f7f9fb" stroke-opacity="${layer.opacity}" stroke-linecap="round">`,
+    `<g id="${layer.name}">${flakes.join('')}</g>`,
+    `<use href="#${layer.name}" x="${-layer.drift}" y="${-HEIGHT}"/>`,
+    '</g>',
+  ].join('')
+}
+
+/** Each layer falls at its own pace. With no motion, the flakes rest where they are drawn. */
+const FALL = `<style>${SNOW.map(
+  ({ name, seconds, drift }) =>
+    `.${name}{animation:${name} ${seconds}s linear infinite}@keyframes ${name}{to{transform:translate(${drift}px,${HEIGHT}px)}}`,
+).join('')}@media (prefers-reduced-motion:reduce){.far,.mid,.near{animation:none}}</style>`
+
 const DEFS = [
   '<defs>',
   `<radialGradient id="glow">${stop(0, GLOW, 0.42)}${stop(0.3, GLOW, 0.15)}${stop(0.65, GLOW, 0.035)}${stop(1, GLOW, 0)}</radialGradient>`,
@@ -458,6 +531,7 @@ const DEFS = [
 
 export const SCENE = [
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDTH} ${HEIGHT}" preserveAspectRatio="xMidYMid slice">`,
+  FALL,
   DEFS,
   box(0, 0, WIDTH, HEIGHT, '#07130e'),
   // The masts first, so the stands hide their feet.
@@ -489,6 +563,7 @@ export const SCENE = [
   fans(FRONT_ROW, { coat: '#040a07', edge: '#12251c' }),
   // Fades the last coats out under the message box, so no edge shows beside it.
   box(400, 880, 990, 120, 'url(#hush)'),
+  ...SNOW.map(snowfall),
   '</svg>',
 ].join('')
 
@@ -522,7 +597,7 @@ export default {
   colors,
   scene: {
     svg: SCENE,
-    alt: 'A football field under the lights at night, seen from the end zone seats',
+    alt: 'A football field under the lights on a snowy night, seen from the end zone seats',
     glass: { tint: '#08160f', blur: 0, opacity: 0.3 },
   },
   strip: 'football',
