@@ -24,7 +24,7 @@ export type ThemeFile = {
     alt: string
     glass: { tint: string; blur: number; opacity: number }
     /** What moves over a still Svg. Without it, the Svg does its own moving. */
-    motion?: 'rain'
+    motion?: 'rain' | 'snow'
   }
   /** What to draw above the message box. */
   strip?: StripLook

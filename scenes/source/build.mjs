@@ -1,6 +1,6 @@
 // Checks each source/<name>.ts and writes it to themes/<name>.json. One that
 // fails is reported and leaves the others, and its own last good file, alone.
-import { readdirSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 
 import { checkColors } from '../hooks/make-colors.js'
 
@@ -25,11 +25,17 @@ function problemsWith(name, { colors, scene, strip }) {
 
 const here = new URL('.', import.meta.url)
 
+/** A shader file can't import, so the snow keeps its own copy of where the flakes are. */
+const hasSameFlakes = flakes => readFileSync(new URL('../hooks/snow.ts', here), 'utf8').replace(/\s/g, '').includes(JSON.stringify(flakes).slice(1, -1))
+
 for (const file of readdirSync(here).filter(name => name.endsWith('.ts'))) {
   const name = file.slice(0, -'.ts'.length)
   try {
-    const { default: theme } = await import(new URL(file, here).href)
+    const { default: theme, FLAKES } = await import(new URL(file, here).href)
     const problems = problemsWith(name, theme)
+    if (FLAKES && !hasSameFlakes(FLAKES)) {
+      problems.push('hooks/snow.ts has other flakes than it does, so copy FLAKES there')
+    }
     if (problems.length > 0) {
       throw new Error(problems.join('; '))
     }

@@ -47,7 +47,7 @@ const FOLLOW_MS = 3000
 const drive = atom({ plugin: 'scenes', key: 'drive' } as const, EMPTY)
 const strip = atom({ plugin: 'scenes', key: 'strip' } as const, '')
 const demo = atom({ plugin: 'scenes', key: 'demo' } as const, null as Drive | null)
-// For a scene that a shader moves. Packers moves inside its own Svg and uses none of these.
+// For a scene that a shader moves. Only the rain rests: the snow of Packers doesn't use these yet.
 const motion = atom({ plugin: 'scenes', key: 'motion' } as const, '')
 const isFront = atom({ plugin: 'scenes', key: 'isFront' } as const, true)
 const isIdle = atom({ plugin: 'scenes', key: 'isIdle' } as const, false)
@@ -76,7 +76,7 @@ let resting: { cancel: () => void } | undefined
 async function stir($: EngineInterface): Promise<void> {
   resting?.cancel()
   resting = undefined
-  if (active?.file.scene?.motion === undefined) {
+  if (active?.file.scene?.motion !== 'rain') {
     return
   }
   await update($, isIdle, () => false)
@@ -345,6 +345,14 @@ export const register: Register = on => {
       )
     }
 
+    if (scene.motion === 'snow') {
+      return (
+        <Shader module="./snow.ts">
+          <Svg source={scene.svg} alt={scene.alt} />
+        </Shader>
+      )
+    }
+
     return <Svg source={scene.svg} alt={scene.alt} isInteractive />
   })
 
@@ -352,7 +360,7 @@ export const register: Register = on => {
   on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
     const moves = await read($, motion)
 
-    if (e.surface !== 'desktop' || moves === '') {
+    if (e.surface !== 'desktop' || moves !== 'rain') {
       return next(e)
     }
     const { Client } = $.ui.resolve(e)

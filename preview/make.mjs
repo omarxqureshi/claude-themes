@@ -1,6 +1,6 @@
 // Draws a theme behind a mock of the app window, to preview/<theme>.html.
 // Usage: node preview/make.mjs [theme] [setup number] [output name]
-// With no setup it draws every layout. Setups past the last one are bare, for
+// The snow of Packers shows at rest. With no setup it draws every layout. Setups past the last one are bare, for
 // contrast. The sidebar's 74% and its blur are the app's own. Sizes are measured from screenshots of the real window, 2026-12-24.
 import { readFileSync, writeFileSync } from 'node:fs'
 
@@ -68,7 +68,7 @@ function mock({ name, sidebar, panel, text, bubble, box, isBare }) {
   const words = Array.from({ length: 14 }, (_, i) => `<p>${line}<span class="muted">Muted text looks like this.</span></p>`).join('')
 
   return `<section><h2>${name}</h2><div class="window">
-<div class="scene">${scene?.svg ?? ''}</div>
+<div class="scene">${scene?.svg.replace('.snow{display:none}', '') ?? ''}</div>
 <div style="${at(0, 0, WINDOW.width, WINDOW.height, veil(left, column))}"></div>
 ${isBare ? '</div></section>' : `${sidebar ? `<div style="${at(0, 0, sidebar, WINDOW.height, `background:color-mix(in srgb, ${tint} 74%, transparent);backdrop-filter:blur(56px);border-right:1px solid ${EDGE}`)}"><ul><li>New<li>Search<li>Projects<li>Your library<li>Scheduled</ul></div>` : ''}
 ${text ? `<div class="words" style="${at(left + 22, 49, column - 44, box - tall - 10 - 49)}">${words}</div>` : ''}

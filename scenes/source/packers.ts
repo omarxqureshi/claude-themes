@@ -520,8 +520,8 @@ const GAPS: readonly Lane[] = [[-90, 474], [1424, WIDTH + 90]]
 
 /**
  * One depth of snow. The wind carries it `drift` to the right as it falls the
- * height of the picture. A copy starts where the first will end, so it loops with
- * no seam. A flake stays in its lane all the way down, so no mask is needed.
+ * height of the picture, in `seconds`. A flake stays in its lane all the way down,
+ * so no mask is needed. `hooks/snow.ts` has these numbers too.
  */
 type Snow = {
   name: string
@@ -543,7 +543,8 @@ const SNOW: readonly Snow[] = [
   { name: 'near', seed: 53, sizes: [6.6, 8.4], thick: 2.1, apart: 70, opacity: 0.88, drift: 90, seconds: 50, lanes: GAPS },
 ]
 
-function snowfall(layer: Snow): string {
+/** Where each flake of a layer rests, one list for each size. */
+function scatter(layer: Snow): [x: number, y: number][][] {
   const next = random(layer.seed)
   const placed: [x: number, y: number][] = []
   /** Whether a flake keeps its distance from the rest of its layer, copies included. */
@@ -551,8 +552,9 @@ function snowfall(layer: Snow): string {
     placed.every(([otherX, otherY]) =>
       [-1, 0, 1].every(copy => Math.hypot(x - otherX - copy * layer.drift, y - otherY - copy * HEIGHT) > layer.apart),
     )
-  const flakes = layer.sizes.map(size => {
-    let d = ''
+
+  return layer.sizes.map(() => {
+    const flakes: [x: number, y: number][] = []
     for (const [left, right] of layer.lanes) {
       const room = right - left - layer.drift
       for (let i = 0; i < (layer.thick * (right - left)) / 100; i += 1) {
@@ -567,26 +569,31 @@ function snowfall(layer: Snow): string {
           }
         }
         placed.push([x, y])
-        d += `M${x.toFixed(0)} ${y.toFixed(0)}h0`
+        flakes.push([Math.round(x), Math.round(y)])
       }
     }
 
-    return `<path d="${d}" stroke-width="${size}"/>`
+    return flakes
   })
-
-  return [
-    `<g class="${layer.name}" fill="none" stroke="#f7f9fb" stroke-opacity="${layer.opacity}" stroke-linecap="round">`,
-    `<g id="${layer.name}">${flakes.join('')}</g>`,
-    `<use href="#${layer.name}" x="${-layer.drift}" y="${-HEIGHT}"/>`,
-    '</g>',
-  ].join('')
 }
 
-/** Each layer falls at its own pace. With no motion, the flakes rest where they are drawn. */
-const FALL = `<style>${SNOW.map(
-  ({ name, seconds, drift }) =>
-    `.${name}{animation:${name} ${seconds}s linear infinite}@keyframes ${name}{to{transform:translate(${drift}px,${HEIGHT}px)}}`,
-).join('')}@media (prefers-reduced-motion:reduce){.far,.mid,.near{animation:none}}</style>`
+const SNOWFALL = SNOW.map(layer => ({ ...layer, flakes: scatter(layer) }))
+
+/** Every flake in the order it is drawn. `hooks/snow.ts` holds the same list, and the build checks that it does. */
+export const FLAKES = SNOWFALL.flatMap(({ flakes }) => flakes.flat())
+
+// The falling snow is drawn over this picture by `hooks/snow.ts`, so the app can
+// draw the stadium once and keep it. With Reduce Motion on nothing is drawn over
+// it, so the flakes show here instead, at rest. An animation in this file would
+// make the app draw all of it again on every frame.
+const REST = '<style>.snow{display:none}@media (prefers-reduced-motion:reduce){.snow{display:inline}}</style>'
+
+const resting = SNOWFALL.map(
+  ({ sizes, opacity, flakes }) =>
+    `<g class="snow" fill="none" stroke="#f7f9fb" stroke-opacity="${opacity}" stroke-linecap="round">${sizes
+      .map((size, i) => `<path d="${flakes[i]?.map(([x, y]) => `M${x} ${y}h0`).join('')}" stroke-width="${size}"/>`)
+      .join('')}</g>`,
+)
 
 const SHADE = '#040a07'
 
@@ -615,7 +622,7 @@ const DEFS = [
 
 export const SCENE = [
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDTH} ${HEIGHT}" preserveAspectRatio="xMidYMid slice">`,
-  FALL,
+  REST,
   DEFS,
   box(0, 0, WIDTH, HEIGHT, '#07130e'),
   // The masts first, so the stands hide their feet.
@@ -650,7 +657,7 @@ export const SCENE = [
   // Fades the last coats out under the message box, so no edge shows beside it.
   box(400, 850, 990, 150, 'url(#hush)'),
   box(0, 0, 300, HEIGHT, 'url(#shade)'),
-  ...SNOW.map(snowfall),
+  ...resting,
   '</svg>',
 ].join('')
 
@@ -687,6 +694,7 @@ export default {
     svg: SCENE,
     alt: 'A football field under the lights on a snowy night, seen from the end zone seats',
     glass: { tint: '#060f0a', blur: 0, opacity: 0.3 },
+    motion: 'snow',
   },
   strip: 'football',
 }

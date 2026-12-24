@@ -65,14 +65,17 @@ scene: {
 },
 ```
 
-`motion: 'rain'` in `scene` keeps the SVG still and moves things over it with a shader, `scenes/hooks/rain.ts`. The app then draws the picture once instead of every frame, and the motion stops when the window isn't in front or nothing has happened for two minutes. The shader is made to fit Rainy City's window, lamp and cat, so another scene needs its own. Two SVGs on top of each other don't work: the app only moves a scene that is one SVG.
+`motion` in `scene` keeps the SVG still and moves things over it with a shader. **Anything that moves should be done this way.** The app draws a still SVG once, but one with any animation in it is drawn again on every screen refresh, however slowly it moves. There are two shaders, each made to fit its own scene, so another scene needs its own:
+
+- **`'snow'`**, `scenes/hooks/snow.ts`, for Packers. It holds a copy of where the flakes are, and the build stops if that differs from `scenes/source/packers.ts`.
+- **`'rain'`**, `scenes/hooks/rain.ts`, for Rainy City. This one also stops when the window isn't in front or nothing has happened for two minutes.
 
 `strip: 'football'` adds the football strip, with its touchdown, flag and whistle. It is the only strip there is. Another kind needs code in `scenes/hooks/`, then a new session. `scenes/source/packers.ts` is the full example.
 
 ## Size and motion
 
-- **Keep a scene under 55,000 characters.** The build stops at that. The app itself takes 131,072, but a scene that is too heavy is held still. Packers uses about 52,000.
-- **Move only a few things.** Packers moves three layers of snow, and each layer is one path. Keep everything else still.
+- **Keep a scene under 55,000 characters.** The build stops at that. The app itself takes 131,072, but a scene that is too heavy is held still. Packers uses about 51,500.
+- **Move only a few things.** Packers moves 232 flakes of snow, and Rainy City its rain, steam and the cat's tail. Keep everything else still.
 - **To save space,** use patterns for crowds and textures, put many shapes in one path, and round to one decimal.
 - **Don't use** blur, blend effects, flashing, photos, custom fonts or logos.
 - **Make it look finished standing still.** Reduce Motion stops it, and the app's high-contrast setting hides it.

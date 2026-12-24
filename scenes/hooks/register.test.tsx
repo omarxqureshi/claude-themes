@@ -547,14 +547,14 @@ const BESIDE = {
   props: { maxColumns: 0, floatRows: 0, floatColumns: 0, isWorking: false, view: {} },
 } as const
 
-/** Whether the backdrop is a moving shader, a held one, or a picture that moves by itself. */
+/** Whether the backdrop is a moving shader, a held one, one that never rests, by its file, or just a picture. */
 const motionOf = (drawn: unknown) => {
-  const { type, props } = drawn as { type?: string; props?: { values?: { awake?: number } } }
+  const { type, props } = drawn as { type?: string; props?: { module?: string; values?: { awake?: number } } }
 
-  return type === 'Shader' ? (props?.values?.awake === 1 ? 'moving' : 'held') : type
+  return type !== 'Shader' ? type : props?.values === undefined ? props?.module : props.values.awake === 1 ? 'moving' : 'held'
 }
 
-test('Rainy City lays a shader over one still picture, and Packers stays a single picture', async ($, on) => {
+test('Rainy City and Packers each lay a shader over one still picture', async ($, on) => {
   engine(on, 'rainy-city')
   await $.session.start(START)
   const city = await $.ui.render(backdrop('rainy-city'))
@@ -563,7 +563,9 @@ test('Rainy City lays a shader over one still picture, and Packers stays a singl
 
   await $.command.run({ ...TYPED, args: 'packers' })
   const field = await $.ui.render(backdrop('packers'))
-  expect(motionOf(field)).toBe('Svg')
+  expect(motionOf(field)).toBe('hooks/snow.ts')
+  // The app draws a picture with any of these in it again on every frame.
+  expect(packers.scene.svg).not.toMatch(/animation|transition|@keyframes|<animate|<set/i)
 })
 
 test('Rainy City holds still while the window is behind another, and Packers has no watcher', async ($, on) => {
