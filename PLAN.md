@@ -1,5 +1,21 @@
 # Game Day redesign: end zone seats on a snowy night
 
+## Where we left off (December 24, 2026)
+
+**Done:** check-ins 1 to 4 are built, tested, installed and committed. That covers the camera angle, lights, PACKERS, stands, scoreboard, fans, yard numbers and snow. The new scene is installed as Game Day Next (`/scene game day next`). Game Day is unchanged, and Game Day Classic is saved as its own theme.
+
+**Still to confirm in the Claude app:**
+
+- The snow is still falling after 10 minutes. So far its motion has only been tested in Chrome.
+- Reduce Motion holds the snow still and the scene looks finished.
+
+**Next:** check-in 5, which has not started. Wait for Omar's go-ahead.
+
+1. Make the new scene the main Game Day. Switch to `/scene game day` before removing Game Day Next.
+2. Add the touchdown and the flag, in the strip only.
+
+**Good to know:** edit only `scenes/` in this folder, then run `scenes/install.sh`. The scene is about 53,800 of the 55,000 characters allowed, so adding to it means trimming something else.
+
 ## Context
 
 The current Game Day scene looks across the field from the side, with two warm light towers. You want the view from the end zone seats, straight down the field, with bright white lights, packed stands, a scoreboard, gold PACKERS lettering, fans in beanies and snow with depth. The football strip, readable text and the current version all stay.
