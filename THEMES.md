@@ -65,7 +65,7 @@ scene: {
 },
 ```
 
-`strip: 'football'` adds the football strip, with its touchdown and flag. It is the only strip there is. Another kind needs code in `scenes/hooks/`, then a new session. `scenes/source/packers.ts` is the full example.
+`strip: 'football'` adds the football strip, with its touchdown, flag and whistle. It is the only strip there is. Another kind needs code in `scenes/hooks/`, then a new session. `scenes/source/packers.ts` is the full example.
 
 ## Size and motion
 

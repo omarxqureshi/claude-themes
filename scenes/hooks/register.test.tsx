@@ -1,8 +1,20 @@
 import type { FsEntry, On, ThemeSetArgs } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
+import type { TestBody } from 'claude-code/testing'
 
 import packers from '../source/packers'
-import { drawField, finishTurn, progress, run, settle, throwFlag, TOUCHDOWN_MS } from './football'
+import {
+  drawField,
+  endsWithQuestion,
+  finishTurn,
+  FLAG_MS,
+  progress,
+  run,
+  settle,
+  throwFlag,
+  TOUCHDOWN_MS,
+  waitFor,
+} from './football'
 import { checkColors } from './make-colors.js'
 import { choices, currentId, listThemes, MORE, pick } from './themes'
 
@@ -50,13 +62,15 @@ function engine(on: On, saved?: string) {
   // What the question box was given, and the answers to give back. With none left, it is closed.
   const asked: string[][] = []
   const answers: string[] = []
+  const box = { onShown: async () => {} }
   mock.store(on, saved === undefined ? {} : { theme: saved })
   on('command.register', () => ({ value: { command: 'scene' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('turn.complete', (_, e) => ({ text: e.answer }))
-  on('tool.call', { tool: 'AskUserQuestion' }, (_, e) => {
+  on('tool.call', { tool: 'AskUserQuestion' }, async (_, e) => {
     const [question] = e.questions
+    await box.onShown()
     asked.push(question?.options.map(option => option.label) ?? [])
     const answer = answers.shift()
 
@@ -68,6 +82,7 @@ function engine(on: On, saved?: string) {
     e.tool === 'Bash' ? { isError: true, result: undefined, text: String(e.command) } : { result: {} },
   )
   on('prompt.submit', (_, e) => ({ text: e.text }))
+  on('session.state', (_, e) => ({ status: e.status }))
   on('ui.log', () => ({ value: undefined }))
   on('fs.list', () => ({ value: Object.keys(FILES).map(entry) }))
   on('fs.read', (_, e) => {
@@ -90,7 +105,7 @@ function engine(on: On, saved?: string) {
     log.push('clear')
     return { value: { isDrawn: false, reason: 'cleared' } }
   })
-  return { log, reads, clock, asked, answers }
+  return { log, reads, clock, asked, answers, box }
 }
 
 const items = (...status: ('pending' | 'in_progress' | 'completed')[]) =>
@@ -228,7 +243,7 @@ test('every theme is something the app will draw', () => {
 })
 
 /** The strip in use: what it says, and what it draws. */
-async function watch($: Parameters<Parameters<typeof test>[1]>[0]) {
+async function watch($: Parameters<TestBody>[0]) {
   const ui = await $.ui.mount(BAND)
   const svg = async () => (await ui.find({ type: 'Svg' }))?.props
 
@@ -269,13 +284,22 @@ test('a failure drops one flag, which stays where it fell until your next messag
   expect(await isDown()).toBe(false)
   await $.tool.call(FAIL)
   expect(await strip.alt()).toBe('Football field: 0 of 3 steps done. Flag on the play')
-  expect((await strip.source()).includes('@keyframes drop')).toBe(true)
-  await clock.advance(1000)
-  expect((await strip.source()).includes('@keyframes drop')).toBe(false)
+  expect((await strip.source()).includes('class="ref"')).toBe(true)
+  // More failures, during the throw and after it, change nothing.
+  const thrown = await strip.source()
+  await $.tool.call(FAIL)
+  expect(await strip.source()).toBe(thrown)
+  await clock.advance(FLAG_MS + 200)
+  const landed = await strip.source()
+  expect(landed.includes('class="ref"')).toBe(false)
+  await $.tool.call(FAIL)
+  expect(await strip.source()).toBe(landed)
   const lying = /<g transform="([^"]+)"><g class="flag"/.exec(await strip.source())?.[1]
 
-  // The ball moves on, and the flag does not. A notice does not pick it up.
+  // The ball moves on, and the flag does not, even with a failure there too. A notice does not pick it up.
   await $.tool.call({ tool: PLAN, advance: true })
+  await $.tool.call(FAIL)
+  expect((await strip.source()).split('class="flag"').length).toBe(2)
   expect(/<g transform="([^"]+)"><g class="flag"/.exec(await strip.source())?.[1]).toBe(lying)
   await $.prompt.submit({ ...YOU, origin: { kind: 'task-notification' } })
   expect(await isDown()).toBe(true)
@@ -293,7 +317,7 @@ test('stopping a tool yourself is not a failure', async ($, on) => {
   await strip.close()
 })
 
-test('the preview plays both and gives the real drive back', async ($, on) => {
+test('the preview plays all three and gives the real drive back', async ($, on) => {
   const { clock } = engine(on)
   await $.session.start(START)
   const strip = await watch($)
@@ -302,22 +326,111 @@ test('the preview plays both and gives the real drive back', async ($, on) => {
   await $.command.run({ ...TYPED, args: 'preview' })
   expect((await strip.source()).includes('class="flag"')).toBe(true)
   await clock.advance(3600)
+  expect((await strip.source()).includes('class="whistle"')).toBe(true)
+  await clock.advance(2600)
   expect((await strip.source()).includes('TOUCHDOWN')).toBe(true)
   await clock.advance(TOUCHDOWN_MS + 200)
   expect(await strip.alt()).toBe(before)
 
   await $.command.run({ ...TYPED, args: 'plain' })
-  expect((await $.command.run({ ...TYPED, args: 'preview flag' })).text).toMatch(/need a theme with a football strip/)
+  expect((await $.command.run({ ...TYPED, args: 'preview flag' })).text).toMatch(/needs a theme with a football strip/)
   await strip.close()
 })
 
-test('the flag stays on the field wherever the ball is', () => {
-  for (let done = 0; done <= 20; done += 1) {
-    const steps = Array.from({ length: 20 }, (_, i) => (i < done ? ('completed' as const) : ('pending' as const)))
-    const source = drawField(settle(throwFlag({ steps, from: 0 })))
-    const x = Number(/translate\(([\d.]+) \d+\)"><g class="flag"/.exec(source)?.[1])
-    expect(x > 60 && x < 700).toBe(true)
+test('the flag and whistle stay on the turf, above the trail, and clear of the ball and each other', () => {
+  const place = (source: string, name: string) => {
+    const found = new RegExp(`translate\\(([\\d.]+) (\\d+)\\)"><g class="${name}"`).exec(source)
+
+    return { x: Number(found?.[1]), y: Number(found?.[2]) }
   }
+  const field = (count: number, done: number) => ({
+    steps: Array.from({ length: count }, (_, i) => (i < done ? ('completed' as const) : ('pending' as const))),
+    from: 0,
+  })
+  for (const count of [1, 3, 7, 12, 20]) {
+    for (let foul = 0; foul <= count; foul += 1) {
+      for (let done = foul; done <= count; done += 1) {
+        const flag = { at: foul / count, isFalling: false }
+        const source = drawField(waitFor({ ...field(count, done), flag }, 'box'))
+        const ball = done === count ? 735 : 50 + (done / count) * 660
+        const [cloth, whistle] = [place(source, 'flag'), place(source, 'whistle')]
+        for (const { x, y } of [cloth, whistle]) {
+          expect(x >= 62 && x <= 698).toBe(true)
+          expect(Math.abs(x - ball) >= 26).toBe(true)
+          // The trail's top is at 17, and both reach 7 below their middle.
+          expect(y + 7 < 17).toBe(true)
+        }
+        expect(Math.abs(cloth.x - whistle.x) >= 24).toBe(true)
+      }
+    }
+  }
+})
+
+test('the whistle shows while an approval or question is open, and goes when it is answered', async ($, on) => {
+  engine(on)
+  await $.session.start(START)
+  const strip = await watch($)
+  const isUp = async () => (await strip.source()).includes('class="whistle"')
+  await $.session.state({ status: 'busy' })
+  expect(await isUp()).toBe(false)
+  for (const waitingFor of ['permission prompt', 'input needed'] as const) {
+    await $.session.state({ status: 'waiting', waitingFor })
+    expect(await isUp()).toBe(true)
+    expect(await strip.alt()).toBe('Football field, ball at the start. Waiting for you')
+    await $.session.state({ status: 'busy' })
+    expect(await isUp()).toBe(false)
+  }
+  await strip.close()
+})
+
+test('a reply that ends in a question keeps the whistle up until your next message', async ($, on) => {
+  engine(on)
+  await $.session.start(START)
+  const strip = await watch($)
+  const isUp = async () => (await strip.source()).includes('class="whistle"')
+  const end = { durationMs: 1, turnId: 'a', isAborted: false, reason: 'answer' } as const
+  await $.turn.complete({ ...end, answer: 'Done.' })
+  expect(await isUp()).toBe(false)
+  await $.turn.complete({ ...end, answer: 'Done.\n\nWant me to commit it?' })
+  await $.session.state({ status: 'idle' })
+  expect(await isUp()).toBe(true)
+  await $.prompt.submit(YOU)
+  expect(await isUp()).toBe(false)
+  await strip.close()
+
+  expect(['Go?', '**Go?**\n', 'Shall I (or not?)'].every(endsWithQuestion)).toBe(true)
+  expect(['Why? Because.', 'Done.', ''].some(endsWithQuestion)).toBe(false)
+})
+
+test('the whistle waits for a play to finish instead of starting it over', async ($, on) => {
+  const { clock } = engine(on)
+  await $.session.start(START)
+  const strip = await watch($)
+  await $.tool.call({ tool: PLAN, items: items('in_progress') })
+  await $.turn.complete({ answer: 'Ship it?', durationMs: 1, turnId: 'a', isAborted: false, reason: 'answer' })
+  const playing = await strip.source()
+  expect(playing.includes('TOUCHDOWN')).toBe(true)
+  await $.session.state({ status: 'waiting', waitingFor: 'input needed' })
+  expect(await strip.source()).toBe(playing)
+  await clock.advance(TOUCHDOWN_MS + 200)
+  expect((await strip.source()).includes('class="whistle"')).toBe(true)
+  await strip.close()
+})
+
+test('picking a theme gets no whistle', async ($, on) => {
+  const { answers, asked, box } = engine(on)
+  await $.session.start(START)
+  const strip = await watch($)
+  let isUp = true
+  box.onShown = async () => {
+    await $.session.state({ status: 'waiting', waitingFor: 'input needed' })
+    isUp = (await strip.source()).includes('class="whistle"')
+  }
+  answers.push('Packers')
+  await $.command.run({ ...TYPED, args: '' })
+  expect(asked.length).toBe(1)
+  expect(isUp).toBe(false)
+  await strip.close()
 })
 
 test('typing the command alone asks, marks the current theme and does what is picked', async ($, on) => {

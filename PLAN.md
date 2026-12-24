@@ -8,9 +8,10 @@
 - **`/scene` opens a list** of the themes and Off. [THEMES.md](THEMES.md) says how to add one. The rest of this file is the original plan, so it uses the old names.
 - **PACKERS** has a brighter gold in the middle (`#e4a211`). Regular text over those letters is about 3.5:1 and muted text about 1.9:1, which was agreed.
 - **Touchdown:** when every step is done, the ball crosses the goal line, the end zone glows and TOUCHDOWN shows on the strip for two seconds. The whole play takes 3.4 seconds.
-- **Flag:** when a tool call in the main conversation fails, or an error ends a turn, a yellow flag drops beside the ball. It stays there until your next message. Stopping a tool yourself doesn't count, and neither do failures inside subagents.
-- Both are silent and stay inside the strip. With Reduce Motion on, they appear and disappear without moving.
-- **Preview:** `/scene preview` plays both. `/scene preview touchdown` and `/scene preview flag` play one.
+- **Flag:** when a tool call in the main conversation fails, or an error ends a turn, a small ref pops up for about a second and throws a yellow flag, which lands above the ball's trail. It stays there until your next message, and more failures don't add another. Stopping a tool yourself doesn't count, and neither do failures inside subagents.
+- **Whistle:** it shows beside the ball while an approval or a question is open, and after a reply that ends with a question. The app reports the first two itself. The last is worked out from the question mark.
+- All three are silent and stay inside the strip. With Reduce Motion on, they appear and disappear without moving, and the ref isn't shown.
+- **Preview:** `/scene preview` plays all three. Add `flag`, `whistle` or `touchdown` for one.
 
 **Decided along the way:**
 

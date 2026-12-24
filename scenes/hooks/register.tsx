@@ -2,18 +2,21 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import {
+  answered,
   describe,
   drawField,
   EMPTY,
+  endsWithQuestion,
   finishTurn,
   FLAG_MS,
   isFootball,
-  pickUpFlag,
   progress,
+  restart,
   run,
   settle,
   throwFlag,
   TOUCHDOWN_MS,
+  waitFor,
 } from './football'
 import type { Play } from './football'
 import type { Drive } from '../types'
@@ -70,8 +73,12 @@ async function show($: EngineInterface, id: string): Promise<void> {
   await update($, strip, () => file.strip ?? '')
 }
 
+// The theme question is yours, so it gets no whistle.
+let isPicking = false
+
 /** Asks which theme to use, in the app's own question box. Undefined if it was closed or can't be shown. */
 async function ask($: EngineInterface, ids: readonly string[]): Promise<string | undefined> {
+  isPicking = true
   try {
     for (let page = 0; ; page += 1) {
       const answer = await $.ui.ask('Which theme do you want?', {
@@ -84,6 +91,8 @@ async function ask($: EngineInterface, ids: readonly string[]): Promise<string |
     }
   } catch {
     return undefined
+  } finally {
+    isPicking = false
   }
 }
 
@@ -141,14 +150,28 @@ async function play($: EngineInterface, change: (now: Drive) => Drive): Promise<
   }
 }
 
-/** Shows a touchdown, a flag, or one after the other, and then the real drive again. */
-async function showDemo($: EngineInterface, what: string): Promise<string> {
-  const scoring: Drive = { steps: ['completed', 'completed', 'completed', 'completed'], from: 0.75, isTouchdown: true }
-  const foul: Drive = throwFlag({ steps: ['completed', 'completed', 'in_progress', 'pending'], from: 0.5 })
-  const scenes: [Drive, number][] = [
-    ...(what === 'touchdown' ? [] : [[foul, 3500] as [Drive, number]]),
-    ...(what === 'flag' ? [] : [[scoring, TOUCHDOWN_MS + 100] as [Drive, number]]),
-  ]
+const DEMOS: Record<string, { drive: Drive; ms: number; text: string }> = {
+  flag: {
+    drive: throwFlag({ steps: ['completed', 'completed', 'in_progress', 'pending'], from: 0.5 }),
+    ms: 3500,
+    text: 'The ref is throwing a flag. This one clears by itself. A real one stays until your next message.',
+  },
+  whistle: {
+    drive: { steps: ['completed', 'completed', 'in_progress', 'pending'], from: 0.5, wait: 'box' },
+    ms: 2500,
+    text: 'Showing the whistle, which means Claude is waiting on you.',
+  },
+  touchdown: {
+    drive: { steps: ['completed', 'completed', 'completed', 'completed'], from: 0.75, isTouchdown: true },
+    ms: TOUCHDOWN_MS + 100,
+    text: 'Playing the touchdown on the strip.',
+  },
+}
+
+/** Shows one of the demos, or all of them in turn, and then the real drive again. */
+async function showDemo($: EngineInterface, name: string | undefined): Promise<string> {
+  const one = name === undefined ? undefined : DEMOS[name]
+  const scenes = one ? [one] : Object.values(DEMOS)
   demos += 1
   const mine = demos
   const next = async (): Promise<void> => {
@@ -160,18 +183,14 @@ async function showDemo($: EngineInterface, what: string): Promise<string> {
       // At rest, so the real ball doesn't run its last play again.
       await update($, drive, settle)
     }
-    await update($, demo, () => scene?.[0] ?? null)
+    await update($, demo, () => scene?.drive ?? null)
     if (scene !== undefined) {
-      $.clock.after(scene[1], () => void next())
+      $.clock.after(scene.ms, () => void next())
     }
   }
   await next()
 
-  return what === 'touchdown'
-    ? 'Playing the touchdown on the strip.'
-    : what === 'flag'
-      ? 'Dropping a flag on the strip. This one clears by itself. A real one stays until your next message.'
-      : 'Playing the flag, then the touchdown, on the strip.'
+  return one?.text ?? 'Playing the flag, the whistle and the touchdown on the strip.'
 }
 
 export const register: Register = on => {
@@ -190,6 +209,8 @@ export const register: Register = on => {
     }
     // A preview cut off by a restart would otherwise stay.
     await update($, demo, () => null)
+    // So would a whistle for a box that is gone.
+    await update($, drive, now => (now.wait === 'box' ? waitFor(now, undefined) : now))
 
     if (chosen === OFF) {
       await update($, strip, () => '')
@@ -207,14 +228,14 @@ export const register: Register = on => {
 
   on('command.run', { command: 'scene' }, async ($, e) => {
     const typed = e.args.trim()
-    const asked = /^preview(?:\s+(touchdown|flag))?$/i.exec(typed)
+    const asked = /^preview(?:\s+(touchdown|flag|whistle))?$/i.exec(typed)
 
     if (asked !== null) {
       return {
         text:
           isFootball(active?.file.strip)
-            ? await showDemo($, asked[1]?.toLowerCase() ?? 'both')
-            : 'The touchdown and flag need a theme with a football strip, such as Packers. Turn it on, then type /scene preview.',
+            ? await showDemo($, asked[1]?.toLowerCase())
+            : 'The preview needs a theme with a football strip, such as Packers. Turn it on, then type /scene preview.',
       }
     }
 
@@ -258,7 +279,7 @@ export const register: Register = on => {
   // A finished drive goes back to the start with the next turn.
   on('turn.start', async ($, e, next) => {
     if (isFootball(active?.file.strip) && e.agentId === undefined) {
-      await update($, drive, now => (progress(now.steps) === 1 ? { ...EMPTY, ...(now.flag && { flag: now.flag }) } : now))
+      await update($, drive, now => (progress(now.steps) === 1 ? restart(now) : now))
     }
 
     return next(e)
@@ -285,10 +306,20 @@ export const register: Register = on => {
     return ran
   })
 
+  // The whistle: the app is showing an approval or a question of Claude's.
+  on('session.state', async ($, e, next) => {
+    if (isFootball(active?.file.strip) && !isPicking) {
+      const isWaiting = e.status === 'waiting'
+      await update($, drive, now => (isWaiting ? waitFor(now, 'box') : now.wait === 'box' ? waitFor(now, undefined) : now))
+    }
+
+    return next(e)
+  })
+
   // Your next message picks it up. A command such as /scene is not a message.
   on('prompt.submit', async ($, e, next) => {
     if (e.isMeta !== true && e.command === undefined && YOURS.includes(e.origin.kind)) {
-      await update($, drive, pickUpFlag)
+      await update($, drive, answered)
     }
 
     return next(e)
@@ -298,6 +329,8 @@ export const register: Register = on => {
     if (isFootball(active?.file.strip) && e.agentId === undefined) {
       if (e.reason === 'answer') {
         await play($, finishTurn)
+        // A reply that ends by asking you something waits on you too.
+        await update($, drive, now => waitFor(now, endsWithQuestion(e.answer) ? 'question' : undefined))
       } else if (e.reason === 'error') {
         await play($, throwFlag)
       }
