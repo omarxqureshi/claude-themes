@@ -46,7 +46,7 @@ Measured from one screenshot of your window (about 1440 x 905 points). Scene uni
 ## What the app can't do
 
 - **Detect the sidebar, side panel or scrolling.** With the sidebar closed, the scene sits a little right of center. In a narrow window, the gaps shrink or vanish.
-- **Keep text off the bright art in every setup.** An open side panel covers the right gap, and a closed sidebar moves the chat left. Either can put text over the bright turf or the gold P in the left gap, where muted text would fall below 4.5:1. I'll measure this in check-in 1 and show you before choosing the final brightness.
+- **Keep text off the bright art in every setup.** An open side panel covers the right gap, and a closed sidebar moves the chat left. Either can put text over the bright turf or the gold P in the left gap, where muted text would fall below 4.5:1. Decided in check-in 1: tune for the usual layout with the side panel closed, and accept this.
 - **Keep the scene lined up at every window size.** The scene scales with the window, but the strip and message box don't. PACKERS will line up best near your usual size.
 - **Show a backdrop with the app's high-contrast setting on.** This happened to you before. Colors and the strip still show.
 - **Theme permission prompts,** or show the scene in the terminal.
@@ -96,7 +96,7 @@ Each check-in ends with a preview, an install and a look in the real app. Then I
 - Copy `source/game-day.ts` to `source/game-day-classic.ts`, changing only its label. Check that its scene and strip match today's exactly.
 - Build the redesign as `source/game-day-next.ts`, so Game Day keeps working throughout.
 - Draw the camera angle in plain shapes: field, yard lines, end zone, and blocks for the stands, lights and scoreboard.
-- Starting numbers: center x 930, horizon y 380, near end line y 828, goal line y 735, field 1560 wide at the near end line. That is a seat about 45 feet up.
+- Starting numbers: center x 930, horizon y 380, near end line y 820, goal line y 728 (moved up 8 from the first estimate, as the strip is taller now), field 1560 wide at the near end line. That is a seat about 45 feet up.
 - **You check:** the end zone lands just above the strip, and the view looks right with the side panel open and closed.
 
 ### Check-in 2: lights and PACKERS
