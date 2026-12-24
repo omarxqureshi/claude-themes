@@ -1,0 +1,5 @@
+# Copies of the installed mod, made by scenes/install.sh
+backups/
+# Written by the app when it loads or checks the mod
+scenes/.claude-plugin/types/
+.DS_Store

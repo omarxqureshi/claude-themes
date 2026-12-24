@@ -1,0 +1,210 @@
+import type { FsEntry, On, ThemeSetArgs } from 'claude-code'
+import { expect, mock, test } from 'claude-code/testing'
+
+import gameDay from '../source/game-day'
+import { drawField, finishTurn, progress, run } from './football'
+import { checkColors } from './make-colors.js'
+import { listThemes, pick } from './themes'
+
+const PLAN = 'mcp__ccd_turn__update_plan'
+const START = { cwd: '/', surface: 'desktop', isInteractive: true } as const
+const TYPED = { command: 'scene', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } } as const
+const BAND = {
+  plugin: 'scenes',
+  component: 'AbovePrompt',
+  requestId: 'band',
+  surface: 'desktop',
+  props: {
+    hasSurvey: false,
+    isCollapsed: false,
+    isWorking: false,
+    maxRows: 20,
+    bodyColumns: 100,
+    scroll: { offset: 0, bodyRows: 20 },
+    view: {},
+  },
+} as const
+const backdrop = (scene: string) =>
+  ({
+    plugin: 'scenes',
+    component: 'Backdrop',
+    requestId: 'backdrop',
+    surface: 'desktop',
+    props: { scene, plugin: 'scenes', glass: false },
+  }) as const
+
+// Game Day as built, one plain theme, and three broken files.
+const FILES: Record<string, string> = {
+  'game-day.json': JSON.stringify(gameDay),
+  'plain.json': JSON.stringify({ colors: { ...gameDay.colors, label: 'Plain' } }),
+  'cut-short.json': '{ "colors": {',
+  'empty.json': '{}',
+  'refused.json': JSON.stringify({ colors: { ...gameDay.colors, label: 'Refused' } }),
+}
+const entry = (name: string): FsEntry => ({ name, kind: 'file', size: 1, mtimeMs: 0, isLink: false })
+
+function engine(on: On, saved?: string) {
+  const log: string[] = []
+  const reads: string[] = []
+  mock.store(on, saved === undefined ? {} : { theme: saved })
+  on('command.register', () => ({ value: { command: 'scene' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  on('tool.call', () => ({ result: {} }))
+  on('ui.log', () => ({ value: undefined }))
+  on('fs.list', () => ({ value: Object.keys(FILES).map(entry) }))
+  on('fs.read', (_, e) => {
+    const name = e.path.split('/').pop() ?? ''
+    reads.push(name)
+    const text = FILES[name]
+    if (text === undefined) {
+      throw new Error('ENOENT')
+    }
+    return { value: text }
+  })
+  on('theme.set', (_, e: ThemeSetArgs) => {
+    if (e.colors?.label === 'Refused') {
+      throw new Error('bad colors')
+    }
+    log.push(`set ${e.colors?.label}`)
+    return { value: { isDrawn: true, requestId: 'backdrop' } }
+  })
+  on('theme.clear', () => {
+    log.push('clear')
+    return { value: { isDrawn: false, reason: 'cleared' } }
+  })
+  return { log, reads }
+}
+
+const items = (...status: ('pending' | 'in_progress' | 'completed')[]) =>
+  status.map(one => ({ content: 'step', status: one }))
+
+test('Game Day comes first, and a theme goes by its name or number', () => {
+  const ids = listThemes(['zebra.json', 'game-day.json', 'alps.json', 'notes.txt', 'off.json'].map(entry))
+  expect(ids).toEqual(['game-day', 'alps', 'zebra'])
+  expect(pick('Game Day', ids)).toBe('game-day')
+  expect(pick('3', ids)).toBe('zebra')
+  expect(pick('4', ids)).toBe(undefined)
+})
+
+test('starts on Game Day and reads no other theme, even to list them', async ($, on) => {
+  const { log, reads } = engine(on)
+  await $.session.start(START)
+  const { text } = await $.command.run({ ...TYPED, args: '' })
+
+  expect(log).toEqual(['set Game Day'])
+  expect(reads).toEqual(['game-day.json'])
+  expect(text).toMatch(/1\. Game Day \(on\)\n/)
+  expect(text).toMatch(/Plain\n/)
+  expect(text).toMatch(/off: the default look\n/)
+})
+
+test('switching swaps the look, the backdrop and the strip', async ($, on) => {
+  const { log } = engine(on)
+  await $.session.start(START)
+  const field = await $.ui.mount(BAND)
+  const scene = await $.ui.mount(backdrop('game-day'))
+  expect((await scene.find({ type: 'Svg' }))?.props.source).toBe(gameDay.scene.svg)
+  expect((await field.find({ type: 'Svg' })) !== undefined).toBe(true)
+
+  expect((await $.command.run({ ...TYPED, args: 'plain' })).text).toBe('Plain is on.')
+  expect(await field.find({ type: 'Svg' })).toBe(undefined)
+  await scene.unmount()
+  const after = await $.ui.mount(backdrop('game-day'))
+  expect(await after.find({ type: 'Svg' })).toBe(undefined)
+  await after.unmount()
+
+  await $.command.run({ ...TYPED, args: 'game day' })
+  expect((await field.find({ type: 'Svg' })) !== undefined).toBe(true)
+  expect(log).toEqual(['set Game Day', 'set Plain', 'set Game Day'])
+  await field.unmount()
+})
+
+test('off restores the default look and is remembered', async ($, on) => {
+  const { log } = engine(on)
+  await $.session.start(START)
+  await $.command.run({ ...TYPED, args: 'off' })
+  const field = await $.ui.mount(BAND)
+  expect(await field.find({ type: 'Svg' })).toBe(undefined)
+  await field.unmount()
+
+  // The next session reads the same store.
+  await $.session.start(START)
+  expect(log).toEqual(['set Game Day', 'clear'])
+  expect((await $.command.run({ ...TYPED, args: '' })).text).toMatch(/off: the default look \(on\)/)
+})
+
+test('the last choice is there in the next session', async ($, on) => {
+  const { log, reads } = engine(on, 'plain')
+  await $.session.start(START)
+  expect(log).toEqual(['set Plain'])
+  expect(reads).toEqual(['plain.json'])
+})
+
+test('a broken theme changes nothing and is not remembered', async ($, on) => {
+  const { log } = engine(on)
+  await $.session.start(START)
+
+  for (const bad of ['cut-short', 'empty', 'refused']) {
+    expect((await $.command.run({ ...TYPED, args: bad })).text).toMatch(/could not be loaded, so nothing changed/)
+  }
+  expect((await $.command.run({ ...TYPED, args: 'nope' })).text).toMatch(/no theme called "nope"/)
+  expect(log).toEqual(['set Game Day'])
+  const scene = await $.ui.mount(backdrop('game-day'))
+  expect((await scene.find({ type: 'Svg' }))?.props.source).toBe(gameDay.scene.svg)
+  await scene.unmount()
+
+  // The next session still opens on Game Day.
+  await $.session.start(START)
+  expect(log).toEqual(['set Game Day', 'set Game Day'])
+})
+
+test('a saved theme that broke since leaves the default look, and the others still work', async ($, on) => {
+  const { log } = engine(on, 'cut-short')
+  await $.session.start(START)
+  expect(log).toEqual([])
+  expect((await $.command.run({ ...TYPED, args: '1' })).text).toBe('Game Day is on.')
+})
+
+test('the field follows the plan tool, then resets with the next turn', async ($, on) => {
+  engine(on)
+  await $.session.start(START)
+  const ui = await $.ui.mount(BAND)
+  const alt = async () => (await ui.find({ type: 'Svg' }))?.props.alt
+
+  expect(await alt()).toBe('Football field, ball at the start')
+  await $.tool.call({ tool: PLAN, items: items('in_progress', 'pending') })
+  await $.tool.call({ tool: PLAN, advance: true })
+  expect(await alt()).toBe('Football field: 1 of 2 steps done')
+  const end = { answer: '', durationMs: 1, turnId: 'a' }
+  await $.turn.complete({ ...end, isAborted: true, reason: 'aborted' })
+  expect(await alt()).toBe('Football field: 1 of 2 steps done')
+  await $.turn.complete({ ...end, isAborted: false, reason: 'answer' })
+  expect(await alt()).toBe('Football field: 2 of 2 steps done')
+  await $.turn.start({ text: 'next', turnId: 'b' })
+  expect(await alt()).toBe('Football field, ball at the start')
+  await ui.unmount()
+})
+
+test('the plan moves the ball as the app counts it', () => {
+  let drive = run({ steps: [], from: 0 }, { items: items('in_progress', 'pending', 'pending', 'pending') })
+  drive = run(drive, { advance: true })
+  expect(progress(drive.steps)).toBe(0.25)
+  drive = run(drive, { done: [2], start: 4 })
+  expect(drive).toEqual({ steps: ['completed', 'completed', 'pending', 'in_progress'], from: 0.25 })
+  drive = finishTurn(run(drive, { done: [3] }))
+  expect(progress(drive.steps)).toBe(1)
+})
+
+test('the strip has GB in both end zones until the ball takes the far one', () => {
+  const count = (source: string) => source.split('>GB<').length - 1
+  expect(count(drawField({ steps: ['pending'], from: 0 }))).toBe(2)
+  expect(count(drawField({ steps: ['completed'], from: 0 }))).toBe(1)
+})
+
+test('Game Day is something the app will draw', () => {
+  expect(checkColors(gameDay.colors).filter(line => line.startsWith("Desktop won't paint"))).toEqual([])
+  expect(gameDay.scene.svg.length < 55_000).toBe(true)
+  expect(gameDay.scene.svg.includes('NaN')).toBe(false)
+})
