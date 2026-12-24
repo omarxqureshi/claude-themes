@@ -1,10 +1,10 @@
-# Game Day redesign: end zone seats on a snowy night
+# Packers: end zone seats on a snowy night
 
 ## Where we left off (December 24, 2026)
 
 **Done: all five check-ins** are built, tested, installed and committed. The layout is approved and locked.
 
-- **The theme is now called Packers, and it is the only one.** Game Day, Game Day Classic and the old `/packers` and `/sharp` mods were taken out after check-in 5. They are all in git under the tag `before-cleanup`.
+- **The theme is now called Packers.** Rainy City came later and isn't part of this plan. Game Day, Game Day Classic and the old `/packers` and `/sharp` mods were taken out after check-in 5. They are all in git under the tag `before-cleanup`.
 - **`/scene` opens a list** of the themes and Off. [THEMES.md](THEMES.md) says how to add one. The rest of this file is the original plan, so it uses the old names.
 - **PACKERS** has a brighter gold in the middle (`#e4a211`). Regular text over those letters is about 3.5:1 and muted text about 1.9:1, which was agreed.
 - **Touchdown:** when every step is done, the ball crosses the goal line, the end zone glows and TOUCHDOWN shows on the strip for two seconds. The whole play takes 3.4 seconds.
@@ -12,6 +12,7 @@
 - **Whistle:** it shows beside the ball while an approval or a question is open, and after a reply that ends with a question. The app reports the first two itself. The last is worked out from the question mark.
 - All three are silent and stay inside the strip. With Reduce Motion on, they appear and disappear without moving, and the ref isn't shown.
 - **Preview:** `/scene preview` plays all three. Add `flag`, `whistle` or `touchdown` for one.
+- **Snow:** it now falls over one still picture of the stadium, drawn by `scenes/hooks/snow.ts`, 15 moves a second. The app used to draw the whole stadium again on every screen refresh. That took Packers from 2,855 mW to 618 mW, against 64 to 85 mW with the theme off. The limit was 1,300 mW extra. Where the plan below has the snow moving inside the picture, this replaces it.
 
 **Decided along the way:**
 
@@ -19,11 +20,11 @@
 - The far stand is three overlapping tiles of small, dim dots, which fade along the sides to hide the corners.
 - The right panel is solid `#08150e`. The app keeps the sidebar 26% see-through and a theme can't change that, so its tint and the scene behind it are darkened to match.
 
-**Still to confirm in the Claude app:** the snow is still falling after 10 minutes, and the scene looks finished with Reduce Motion on. Both work in Chrome.
+**Still to confirm in the Claude app:** the snow is still falling after 10 minutes, and the scene looks finished with Reduce Motion on. In Chrome, the resting picture looks right and the snow's loop has no seam.
 
 **Get an old theme back:** `git show before-cleanup --stat` lists the files, and `git checkout before-cleanup -- <path>` brings one back.
 
-**Good to know:** edit only `scenes/` in this folder, then run `scenes/install.sh`. Open a new session after a change to anything in `scenes/hooks/`. The scene is about 52,000 of the 55,000 characters allowed.
+**Good to know:** edit only `scenes/` in this folder, then run `scenes/install.sh`. Open a new session after a change to anything in `scenes/hooks/`. The scene is about 51,500 of the 55,000 characters allowed.
 
 ## Context
 
@@ -43,7 +44,7 @@ The current Game Day scene looks across the field from the side, with two warm l
 
 ## What is there now
 
-The installed mod is `/Users/omarqureshi/.claude/skills/scenes`.
+The installed mod is `~/.claude/skills/scenes`.
 
 | File | Job |
 |---|---|
