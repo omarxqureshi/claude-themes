@@ -1,0 +1,6 @@
+{
+  "name": "game-day",
+  "version": "0.1.0",
+  "description": "A night-game look for the desktop Code tab, with a football field that tracks the task",
+  "types": "./types/index.d.ts"
+}
