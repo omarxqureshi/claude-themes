@@ -12,6 +12,12 @@
 - Left crowd filled in, and large flakes kept apart.
 - `preview/make.mjs` now draws the real layouts, and `preview/contrast.mjs` measures each one.
 
+**Tweaks after the layout fixes:**
+
+- The far stand is packed with three overlapping tiles of small, dim dots, which fade along the sides to hide the corners.
+- Darker surfaces for this theme. The right panel is solid `#08150e`. The app keeps the sidebar 26% see-through and a theme can't change that, so its tint and the scene behind it are darkened to match.
+- The strip has its own look, `football-gold`, with the two PACKERS golds and a thinner trail. Game Day and Classic keep `football`.
+
 **Still to confirm in the Claude app:**
 
 - The snow is still falling after 10 minutes. So far its motion has only been tested in Chrome.
@@ -22,7 +28,7 @@
 1. Make the new scene the main Game Day. Switch to `/scene game day` before removing Game Day Next.
 2. Add the touchdown and the flag, in the strip only.
 
-**Good to know:** edit only `scenes/` in this folder, then run `scenes/install.sh`. The scene is about 53,000 of the 55,000 characters allowed, so adding to it means trimming something else.
+**Good to know:** edit only `scenes/` in this folder, then run `scenes/install.sh`. The scene is about 52,000 of the 55,000 characters allowed, so adding to it means trimming something else.
 
 ## Context
 
@@ -143,7 +149,7 @@ Each check-in ends with a preview, an install and a look in the real app. Then I
 ### Check-in 4: snow
 
 - Three depths with a slight wind. Only the smallest flakes pass behind text.
-- As built: three moving groups and no mask. The large flakes have their own lanes in the side gaps. The scene is about 53,000 of the 55,000 characters allowed, so anything added to it later needs something else trimmed. Check-in 5's animations are in the strip, so they don't count toward this.
+- As built: three moving groups and no mask. The large flakes have their own lanes in the side gaps. The scene is about 52,000 of the 55,000 characters allowed, so anything added to it later needs something else trimmed. Check-in 5's animations are in the strip, so they don't count toward this.
 - **You check:** the snow has depth, doesn't distract, and is still moving after 10 minutes.
 
 ### Check-in 5: main theme, then touchdown and flag

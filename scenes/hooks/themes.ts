@@ -1,5 +1,7 @@
 import type { FsEntry, ThemeColors, ThemeSetArgs } from 'claude-code'
 
+import type { StripLook } from './football'
+
 /** The theme used until one is picked, and the first in the list. */
 export const FIRST = 'game-day'
 export const OFF = 'off'
@@ -10,7 +12,7 @@ export type ThemeFile = {
   /** The backdrop: one whole SVG, and how clear the panels over it are. */
   scene?: { svg: string; alt: string; glass: { tint: string; blur: number; opacity: number } }
   /** What to draw above the message box. */
-  strip?: 'football'
+  strip?: StripLook
 }
 
 /** The themes there are, by file name alone, so a broken file can't break the list. */

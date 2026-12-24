@@ -205,6 +205,14 @@ test('the strip has GB in both end zones until the ball takes the far one', () =
   expect(count(drawField({ steps: ['completed'], from: 0 }))).toBe(1)
 })
 
+test('each theme keeps its own strip, and only the redesign has the gold one', () => {
+  const drive = { steps: ['completed' as const, 'pending' as const], from: 0 }
+  expect([gameDay.strip, classic.strip, next.strip]).toEqual(['football', 'football', 'football-gold'])
+  expect(drawField(drive).includes('strip-gold')).toBe(false)
+  expect(drawField(drive).includes('fill="#80590f"')).toBe(true)
+  expect(drawField(drive, 'football-gold').split('url(#strip-gold)').length).toBe(2)
+})
+
 test('every theme is something the app will draw', () => {
   for (const theme of [gameDay, classic, next]) {
     expect(checkColors(theme.colors).filter(line => line.startsWith("Desktop won't paint"))).toEqual([])

@@ -249,6 +249,8 @@ const between = (low: Rail, high: Rail, at: number): Rail => ({
 /** Yards between aisles, and how wide one is. */
 const AISLE = { every: 15, width: 1.5 }
 const NEAREST_SEAT = -9
+/** Beyond this the far crowd's pattern takes over. */
+const FAR_SEAT = 105
 
 /**
  * Everyone in both decks. Each color and size is one path, with relative moves,
@@ -309,15 +311,12 @@ function deck(low: Rail, high: Rail, look: { rows: number; seat: number; seed: n
     if (row > 0) {
       lines += `M${see([-step.out, NEAREST_SEAT, step.up])}L${see([-step.out, step.end, step.up])}L${see([step.out, step.end, step.up])}L${see([step.out, NEAREST_SEAT, step.up])}`
     }
-    for (let across = -rail.out; across < rail.out; across += look.seat * 1.5) {
-      sit([across + next(), rail.end, rail.up])
-    }
   }
   // One side at a time, so a path never has to cross the picture between seats.
   for (const side of [-1, 1]) {
     for (let row = 0; row < look.rows; row += 1) {
       const rail = between(low, high, (row + 0.6) / look.rows)
-      for (let depth = NEAREST_SEAT + next() * look.seat; depth < rail.end; depth += look.seat * (0.85 + next() * 0.3)) {
+      for (let depth = NEAREST_SEAT + next() * look.seat; depth < FAR_SEAT; depth += look.seat * (0.85 + next() * 0.3)) {
         if ((depth + AISLE.every) % AISLE.every > AISLE.width) {
           sit([side * rail.out, depth, rail.up + next() * 0.25])
         }
@@ -325,6 +324,12 @@ function deck(low: Rail, high: Rail, look: { rows: number; seat: number; seed: n
     }
   }
   let aisles = ''
+  for (const across of [-37, -13, 13, 37]) {
+    aisles += outline([
+      [across, low.end, low.up], [across + 0.9, low.end, low.up],
+      [across * 1.2 + 0.9, high.end, high.up], [across * 1.2, high.end, high.up],
+    ])
+  }
   for (let depth = 0; depth < low.end; depth += AISLE.every) {
     for (const side of [-1, 1]) {
       aisles += outline([
@@ -337,6 +342,63 @@ function deck(low: Rail, high: Rail, look: { rows: number; seat: number; seed: n
   return [
     `<path d="${lines}" fill="none" stroke="#06100c" stroke-opacity="0.35" stroke-width="1.5"/>`,
     `<path d="${aisles}" fill="#0a1712"/>`,
+  ].join('')
+}
+
+/**
+ * The packed crowd at the far end: three tiles of small, dim heads laid over each
+ * other. Each is scattered along uneven rows, and no two share a width or a
+ * height, so together they do not repeat across the stand.
+ */
+const FAR_CROWD = [
+  { id: 'far-a', width: 149, rows: 9, pitch: 4.3, step: 4.6, size: 2.3, seed: 31, coats: ['#344f42', '#425d4f', '#273d32'] },
+  { id: 'far-b', width: 107, rows: 7, pitch: 4.7, step: 9, size: 1.9, seed: 43, coats: ['#4a6255', '#0c1a14'] },
+  { id: 'far-c', width: 191, rows: 6, pitch: 5.3, step: 14, size: 2.2, seed: 59, coats: ['#735209'] },
+] as const
+
+const farTiles = FAR_CROWD.map(tile => {
+  const next = random(tile.seed)
+  const height = tile.rows * tile.pitch
+  const paths = tile.coats.map(() => ({ d: 'M0 0', x: 0, y: 0 }))
+  for (let row = 0; row < tile.rows; row += 1) {
+    for (let x = next() * tile.step; x < tile.width - 1; x += tile.step * (0.55 + next() * 0.9)) {
+      const path = paths[Math.floor(next() * paths.length)]
+      if (path === undefined) {
+        continue
+      }
+      // Kept off the tile's edges, where a head would be cut in half.
+      const across = Math.max(1.2, x)
+      const down = Math.min(height - 1.2, Math.max(1.2, (row + 0.5) * tile.pitch + (next() - 0.5) * 2.4))
+      const right = Math.round(across * 2 - path.x)
+      const drop = Math.round(down * 2 - path.y)
+      path.d += `m${right}${drop < 0 ? '' : ' '}${drop}h0`
+      path.x += right
+      path.y += drop
+    }
+  }
+
+  return [
+    // Drawn at twice the size, so whole numbers are fine enough.
+    `<pattern id="${tile.id}" width="${tile.width * 2}" height="${Math.round(height * 2)}" patternUnits="userSpaceOnUse" patternTransform="scale(.5)">`,
+    `<g fill="none" stroke-linecap="round" stroke-width="${tile.size * 2}">${paths.map(({ d }, i) => `<path d="${d}" stroke="${tile.coats[i]}"/>`).join('')}</g>`,
+    '</pattern>',
+  ].join('')
+}).join('')
+
+/** That crowd on one deck: full at the far end, and fading along the sides so the corners show no seam. */
+function farCrowd(name: string, low: Rail, high: Rail): string {
+  const end = outline([[-low.out, low.end, low.up], [low.out, low.end, low.up], [high.out, high.end, high.up], [-high.out, high.end, high.up]])
+  // From each depth to the far end, laid over each other, so they add up.
+  const sides = (from: number) =>
+    [-1, 1].map(side =>
+      outline([[side * low.out, from, low.up], [side * low.out, low.end, low.up], [side * high.out, high.end, high.up], [side * high.out, from, high.up]]),
+    ).join('')
+
+  return [
+    `<defs><path id="${name}" d="${end}${sides(78)}"/><path id="${name}-side" d="${sides(48)}"/></defs>`,
+    ...FAR_CROWD.map(({ id }) =>
+      `<use href="#${name}" fill="url(#${id})"/><use href="#${name}-side" fill="url(#${id})" fill-opacity="0.45"/>`,
+    ),
   ].join('')
 }
 
@@ -526,6 +588,8 @@ const FALL = `<style>${SNOW.map(
     `.${name}{animation:${name} ${seconds}s linear infinite}@keyframes ${name}{to{transform:translate(${drift}px,${HEIGHT}px)}}`,
 ).join('')}@media (prefers-reduced-motion:reduce){.far,.mid,.near{animation:none}}</style>`
 
+const SHADE = '#040a07'
+
 const DEFS = [
   '<defs>',
   `<radialGradient id="glow">${stop(0, GLOW, 0.42)}${stop(0.3, GLOW, 0.15)}${stop(0.65, GLOW, 0.035)}${stop(1, GLOW, 0)}</radialGradient>`,
@@ -542,6 +606,9 @@ const DEFS = [
   // The crowd in front sinks into the dark, downward and toward the message box.
   `<linearGradient id="foot" x1="0" y1="0" x2="0" y2="1">${stop(0, '#040a07', 0)}${stop(0.2, '#040a07', 0.6)}${stop(0.4, '#040a07')}</linearGradient>`,
   `<linearGradient id="hush" gradientUnits="userSpaceOnUse" x1="400" y1="0" x2="1390" y2="0">${stop(0, '#040a07', 0)}${stop(0.05, '#040a07', 0.35)}${stop(0.125, '#040a07')}${stop(0.835, '#040a07')}${stop(0.93, '#040a07', 0.35)}${stop(1, '#040a07', 0)}</linearGradient>`,
+  farTiles,
+  // Behind the sidebar, which the app always leaves a quarter see-through.
+  `<linearGradient id="shade" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="330" y2="0">${stop(0, SHADE, 0.32)}${stop(0.6, SHADE, 0.25)}${stop(0.9, SHADE, 0)}</linearGradient>`,
   `<clipPath id="field"><path d="${outline(TURF)}"/></clipPath>`,
   '</defs>',
 ].join('')
@@ -555,9 +622,11 @@ export const SCENE = [
   bank(-1),
   bank(1),
   band(UPPER_FOOT, RIM, 'url(#upper)', '#16332a'),
+  farCrowd('high', UPPER_FOOT, RIM),
   deck(UPPER_FOOT, RIM, { rows: 12, seat: 1.5, seed: 7 }),
   band(LOWER_TOP, UPPER_FOOT, '#0a1a13', '#0a1a13'),
   band(WALL_TOP, LOWER_TOP, 'url(#lower)', '#122b20'),
+  farCrowd('low', WALL_TOP, LOWER_TOP),
   deck(WALL_TOP, LOWER_TOP, { rows: 16, seat: 1.22, seed: 19 }),
   seated(),
   band(WALL_FOOT, WALL_TOP, 'url(#wall)', '#1f4032'),
@@ -580,21 +649,23 @@ export const SCENE = [
   fans(FRONT_ROW, { coat: '#040a07', edge: '#12251c' }),
   // Fades the last coats out under the message box, so no edge shows beside it.
   box(400, 850, 990, 150, 'url(#hush)'),
+  box(0, 0, 300, HEIGHT, 'url(#shade)'),
   ...SNOW.map(snowfall),
   '</svg>',
 ].join('')
 
-// The same colors as Game Day.
+// The colors of Game Day, with darker surfaces. The right panel is `surface-1`,
+// and the glass tint below brings the sidebar to the same color.
 const { theme: colors } = makeColors({
   label: 'Game Day Next',
   only: 'dark',
   dark: {
     gray: {
       anchors: {
-        'surface-0': '#08160f',
-        'surface-1': '#0b1b13',
-        'surface-2': '#0f2018',
-        'surface-3': '#13251c',
+        'surface-0': '#06110b',
+        'surface-1': '#08150e',
+        'surface-2': '#0d1c14',
+        'surface-3': '#12231a',
         'text-primary': '#f1efe6',
         'text-secondary': '#cfd2c6',
         'text-muted': '#a8b2a7',
@@ -615,7 +686,7 @@ export default {
   scene: {
     svg: SCENE,
     alt: 'A football field under the lights on a snowy night, seen from the end zone seats',
-    glass: { tint: '#08160f', blur: 0, opacity: 0.3 },
+    glass: { tint: '#060f0a', blur: 0, opacity: 0.3 },
   },
-  strip: 'football',
+  strip: 'football-gold',
 }

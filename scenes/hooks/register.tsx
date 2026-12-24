@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import { describe, drawField, EMPTY, finishTurn, progress, run } from './football'
+import { describe, drawField, EMPTY, finishTurn, isFootball, progress, run } from './football'
 import type { Play } from './football'
 import { FIRST, listThemes, OFF, parseTheme, pick, title, toLook } from './themes'
 import type { ThemeFile } from './themes'
@@ -111,18 +111,20 @@ export const register: Register = on => {
 
   // The football strip. Each hook steps aside unless the theme in use has one.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (e.surface !== 'desktop' || e.props.hasSurvey || (await read($, strip)) !== 'football') {
+    const look = await read($, strip)
+
+    if (e.surface !== 'desktop' || e.props.hasSurvey || !isFootball(look)) {
       return next(e)
     }
     const { Svg } = $.ui.resolve(e)
     const now = await read($, drive)
 
-    return <Svg source={drawField(now)} alt={describe(now)} />
+    return <Svg source={drawField(now, look)} alt={describe(now)} />
   })
 
   // A finished drive goes back to the start with the next turn.
   on('turn.start', async ($, e, next) => {
-    if (active?.file.strip === 'football' && e.agentId === undefined) {
+    if (isFootball(active?.file.strip) && e.agentId === undefined) {
       await update($, drive, now => (progress(now.steps) === 1 ? EMPTY : now))
     }
 
@@ -132,7 +134,7 @@ export const register: Register = on => {
   on('tool.call', { tool: PLAN_TOOL }, async ($, e, next) => {
     const ran = await next(e)
 
-    if (active?.file.strip === 'football' && e.agentId === undefined && ran.deny === undefined && ran.isError !== true) {
+    if (isFootball(active?.file.strip) && e.agentId === undefined && ran.deny === undefined && ran.isError !== true) {
       await update($, drive, now => run(now, e as Play))
     }
 
@@ -140,7 +142,7 @@ export const register: Register = on => {
   })
 
   on('turn.complete', async ($, e, next) => {
-    if (active?.file.strip === 'football' && e.agentId === undefined && e.reason === 'answer') {
+    if (isFootball(active?.file.strip) && e.agentId === undefined && e.reason === 'answer') {
       await update($, drive, finishTurn)
     }
 
