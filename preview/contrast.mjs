@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const theme = process.argv[2] ?? 'game-day-next'
+const theme = process.argv[2] ?? 'game-day'
 const layout = Number(process.argv[3]) || 0
 const [name, LEFT, RIGHT] = [
   ['usual', 451, 1256],

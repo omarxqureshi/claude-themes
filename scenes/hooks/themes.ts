@@ -6,6 +6,11 @@ import type { StripLook } from './football'
 export const FIRST = 'game-day'
 export const OFF = 'off'
 
+/** Themes that go by a new name, so a choice saved under the old one still works. */
+const RENAMED: Record<string, string> = { 'game-day-next': 'game-day' }
+
+export const currentId = (id: string): string => RENAMED[id] ?? id
+
 /** What a file in `themes/` holds. Only `colors` is required. */
 export type ThemeFile = {
   colors: ThemeColors
@@ -36,7 +41,7 @@ export function title(id: string): string {
 
 /** What was typed, as a theme: its number in the list or its name. */
 export function pick(typed: string, ids: readonly string[]): string | undefined {
-  const id = typed.trim().toLowerCase().replace(/\s+/g, '-')
+  const id = currentId(typed.trim().toLowerCase().replace(/\s+/g, '-'))
 
   return ids.find(one => one === id) ?? (/^\d+$/.test(id) ? ids[Number(id) - 1] : undefined)
 }

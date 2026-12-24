@@ -4,7 +4,7 @@
 // contrast. The sidebar's 74% and its blur are the app's own. Sizes are measured from screenshots of the real window, 2026-12-24.
 import { readFileSync, writeFileSync } from 'node:fs'
 
-const theme = process.argv[2] ?? 'game-day-next'
+const theme = process.argv[2] ?? 'game-day'
 const { scene, colors, strip: look } = JSON.parse(readFileSync(new URL(`../scenes/themes/${theme}.json`, import.meta.url), 'utf8'))
 const { drawField } = await import('../scenes/hooks/football.ts')
 const strip = drawField({ steps: ['completed', 'completed', 'in_progress', 'pending'], from: 0.25 }, look)

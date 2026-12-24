@@ -1,9 +1,23 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import { describe, drawField, EMPTY, finishTurn, isFootball, progress, run } from './football'
+import {
+  describe,
+  drawField,
+  EMPTY,
+  finishTurn,
+  FLAG_MS,
+  isFootball,
+  pickUpFlag,
+  progress,
+  run,
+  settle,
+  throwFlag,
+  TOUCHDOWN_MS,
+} from './football'
 import type { Play } from './football'
-import { FIRST, listThemes, OFF, parseTheme, pick, title, toLook } from './themes'
+import type { Drive } from '../types'
+import { currentId, FIRST, listThemes, OFF, parseTheme, pick, title, toLook } from './themes'
 import type { ThemeFile } from './themes'
 
 // The desktop app's own task list, and the only one it shows.
@@ -13,6 +27,12 @@ const KEY = 'theme'
 
 const drive = atom({ plugin: 'scenes', key: 'drive' } as const, EMPTY)
 const strip = atom({ plugin: 'scenes', key: 'strip' } as const, '')
+const demo = atom({ plugin: 'scenes', key: 'demo' } as const, null as Drive | null)
+
+// Where a message of yours can come from. Notices and other sessions are not you.
+const YOURS: readonly string[] = ['composer', 'bridge', 'sdk', 'unclassified']
+/** What the app reports when you stop a tool or turn it down, which is no failure. */
+const STOPPED = /doesn't want to (proceed|take this action)|interrupted by user/i
 
 const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -37,16 +57,80 @@ async function show($: EngineInterface, id: string): Promise<void> {
   await update($, strip, () => file.strip ?? '')
 }
 
+// Only the last play's timer counts, so an old one can't end a new play early.
+let plays = 0
+let demos = 0
+
+/** Changes the drive. A touchdown or a falling flag is over by itself soon after. */
+async function play($: EngineInterface, change: (now: Drive) => Drive): Promise<void> {
+  let after: Drive = EMPTY
+  let isNew = false
+  await update($, drive, now => {
+    after = change(now)
+    isNew = after !== now
+
+    return after
+  })
+  if (isNew && (after.isTouchdown === true || after.flag?.isFalling === true)) {
+    plays += 1
+    const mine = plays
+    $.clock.after((after.isTouchdown === true ? TOUCHDOWN_MS : FLAG_MS) + 100, () => {
+      if (mine === plays) {
+        void update($, drive, settle)
+      }
+    })
+  }
+}
+
+/** Shows a touchdown, a flag, or one after the other, and then the real drive again. */
+async function showDemo($: EngineInterface, what: string): Promise<string> {
+  const scoring: Drive = { steps: ['completed', 'completed', 'completed', 'completed'], from: 0.75, isTouchdown: true }
+  const foul: Drive = throwFlag({ steps: ['completed', 'completed', 'in_progress', 'pending'], from: 0.5 })
+  const scenes: [Drive, number][] = [
+    ...(what === 'touchdown' ? [] : [[foul, 3500] as [Drive, number]]),
+    ...(what === 'flag' ? [] : [[scoring, TOUCHDOWN_MS + 100] as [Drive, number]]),
+  ]
+  demos += 1
+  const mine = demos
+  const next = async (): Promise<void> => {
+    if (mine !== demos) {
+      return
+    }
+    const scene = scenes.shift()
+    if (scene === undefined) {
+      // At rest, so the real ball doesn't run its last play again.
+      await update($, drive, settle)
+    }
+    await update($, demo, () => scene?.[0] ?? null)
+    if (scene !== undefined) {
+      $.clock.after(scene[1], () => void next())
+    }
+  }
+  await next()
+
+  return what === 'touchdown'
+    ? 'Playing the touchdown on the strip.'
+    : what === 'flag'
+      ? 'Dropping a flag on the strip. This one clears by itself. A real one stays until your next message.'
+      : 'Playing the flag, then the touchdown, on the strip.'
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'scene',
-      description: 'List your themes, switch to one, or turn them off',
-      argumentHint: '[name | number | off]',
+      description: 'List your themes, switch to one, turn them off, or preview the strip',
+      argumentHint: '[name | number | off | preview]',
       immediate: true,
     })
     const started = await next(e)
-    const chosen = String((await $.store.get(KEY)) ?? FIRST)
+    const saved = String((await $.store.get(KEY)) ?? FIRST)
+    const chosen = currentId(saved)
+    if (chosen !== saved) {
+      await $.store.set(KEY, chosen)
+    }
+    // A preview cut off by a restart would otherwise stay.
+    await update($, demo, () => null)
 
     if (chosen === OFF) {
       await update($, strip, () => '')
@@ -64,6 +148,16 @@ export const register: Register = on => {
 
   on('command.run', { command: 'scene' }, async ($, e) => {
     const typed = e.args.trim()
+    const asked = /^preview(?:\s+(touchdown|flag))?$/i.exec(typed)
+
+    if (asked !== null) {
+      return {
+        text:
+          active?.file.strip === 'football-gold'
+            ? await showDemo($, asked[1]?.toLowerCase() ?? 'both')
+            : 'The touchdown and flag are part of Game Day. Type /scene game day first, then /scene preview.',
+      }
+    }
 
     if (typed.toLowerCase() === OFF) {
       active = undefined
@@ -81,7 +175,7 @@ export const register: Register = on => {
     ].join('\n')
 
     if (typed === '') {
-      return { text: `Your themes:\n${list}\n\nType /scene with a name or number to switch.` }
+      return { text: `Your themes:\n${list}\n\nType /scene with a name or number to switch, or /scene preview to see the touchdown and flag.` }
     }
     const id = pick(typed, ids)
 
@@ -117,15 +211,17 @@ export const register: Register = on => {
       return next(e)
     }
     const { Svg } = $.ui.resolve(e)
-    const now = await read($, drive)
+    // Both are read each time, so the strip follows either one.
+    const real = await read($, drive)
+    const now = (await read($, demo)) ?? real
 
-    return <Svg source={drawField(now, look)} alt={describe(now)} />
+    return <Svg source={drawField(now, look)} alt={describe(now, look)} />
   })
 
   // A finished drive goes back to the start with the next turn.
   on('turn.start', async ($, e, next) => {
     if (isFootball(active?.file.strip) && e.agentId === undefined) {
-      await update($, drive, now => (progress(now.steps) === 1 ? EMPTY : now))
+      await update($, drive, now => (progress(now.steps) === 1 ? { ...EMPTY, ...(now.flag && { flag: now.flag }) } : now))
     }
 
     return next(e)
@@ -135,15 +231,39 @@ export const register: Register = on => {
     const ran = await next(e)
 
     if (isFootball(active?.file.strip) && e.agentId === undefined && ran.deny === undefined && ran.isError !== true) {
-      await update($, drive, now => run(now, e as Play))
+      await play($, now => run(now, e as Play))
     }
 
     return ran
   })
 
+  // A flag for any call of the main conversation that fails.
+  on('tool.call', async ($, e, next) => {
+    const ran = await next(e)
+
+    if (isFootball(active?.file.strip) && e.agentId === undefined && ran.isError === true && !STOPPED.test(ran.text ?? '')) {
+      await play($, throwFlag)
+    }
+
+    return ran
+  })
+
+  // Your next message picks it up. A command such as /scene is not a message.
+  on('prompt.submit', async ($, e, next) => {
+    if (e.isMeta !== true && e.command === undefined && YOURS.includes(e.origin.kind)) {
+      await update($, drive, pickUpFlag)
+    }
+
+    return next(e)
+  })
+
   on('turn.complete', async ($, e, next) => {
-    if (isFootball(active?.file.strip) && e.agentId === undefined && e.reason === 'answer') {
-      await update($, drive, finishTurn)
+    if (isFootball(active?.file.strip) && e.agentId === undefined) {
+      if (e.reason === 'answer') {
+        await play($, finishTurn)
+      } else if (e.reason === 'error') {
+        await play($, throwFlag)
+      }
     }
 
     return next(e)

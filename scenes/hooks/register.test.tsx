@@ -3,8 +3,7 @@ import { expect, mock, test } from 'claude-code/testing'
 
 import gameDay from '../source/game-day'
 import classic from '../source/game-day-classic'
-import next from '../source/game-day-next'
-import { drawField, finishTurn, progress, run } from './football'
+import { drawField, finishTurn, progress, run, settle, throwFlag, TOUCHDOWN_MS } from './football'
 import { checkColors } from './make-colors.js'
 import { listThemes, pick } from './themes'
 
@@ -38,6 +37,7 @@ const backdrop = (scene: string) =>
 // Game Day as built, one plain theme, and three broken files.
 const FILES: Record<string, string> = {
   'game-day.json': JSON.stringify(gameDay),
+  'game-day-classic.json': JSON.stringify(classic),
   'plain.json': JSON.stringify({ colors: { ...gameDay.colors, label: 'Plain' } }),
   'cut-short.json': '{ "colors": {',
   'empty.json': '{}',
@@ -46,6 +46,7 @@ const FILES: Record<string, string> = {
 const entry = (name: string): FsEntry => ({ name, kind: 'file', size: 1, mtimeMs: 0, isLink: false })
 
 function engine(on: On, saved?: string) {
+  const clock = mock.clock(on)
   const log: string[] = []
   const reads: string[] = []
   mock.store(on, saved === undefined ? {} : { theme: saved })
@@ -53,7 +54,10 @@ function engine(on: On, saved?: string) {
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('turn.complete', (_, e) => ({ text: e.answer }))
-  on('tool.call', () => ({ result: {} }))
+  on('tool.call', (_, e) =>
+    e.tool === 'Bash' ? { isError: true, result: undefined, text: String(e.command) } : { result: {} },
+  )
+  on('prompt.submit', (_, e) => ({ text: e.text }))
   on('ui.log', () => ({ value: undefined }))
   on('fs.list', () => ({ value: Object.keys(FILES).map(entry) }))
   on('fs.read', (_, e) => {
@@ -76,7 +80,7 @@ function engine(on: On, saved?: string) {
     log.push('clear')
     return { value: { isDrawn: false, reason: 'cleared' } }
   })
-  return { log, reads }
+  return { log, reads, clock }
 }
 
 const items = (...status: ('pending' | 'in_progress' | 'completed')[]) =>
@@ -183,7 +187,7 @@ test('the field follows the plan tool, then resets with the next turn', async ($
   await $.turn.complete({ ...end, isAborted: true, reason: 'aborted' })
   expect(await alt()).toBe('Football field: 1 of 2 steps done')
   await $.turn.complete({ ...end, isAborted: false, reason: 'answer' })
-  expect(await alt()).toBe('Football field: 2 of 2 steps done')
+  expect(await alt()).toBe('Football field: 2 of 2 steps done. Touchdown')
   await $.turn.start({ text: 'next', turnId: 'b' })
   expect(await alt()).toBe('Football field, ball at the start')
   await ui.unmount()
@@ -205,16 +209,16 @@ test('the strip has GB in both end zones until the ball takes the far one', () =
   expect(count(drawField({ steps: ['completed'], from: 0 }))).toBe(1)
 })
 
-test('each theme keeps its own strip, and only the redesign has the gold one', () => {
+test('each theme keeps its own strip, and only Game Day has the gold one', () => {
   const drive = { steps: ['completed' as const, 'pending' as const], from: 0 }
-  expect([gameDay.strip, classic.strip, next.strip]).toEqual(['football', 'football', 'football-gold'])
+  expect([gameDay.strip, classic.strip]).toEqual(['football-gold', 'football'])
   expect(drawField(drive).includes('strip-gold')).toBe(false)
   expect(drawField(drive).includes('fill="#80590f"')).toBe(true)
   expect(drawField(drive, 'football-gold').split('url(#strip-gold)').length).toBe(2)
 })
 
 test('every theme is something the app will draw', () => {
-  for (const theme of [gameDay, classic, next]) {
+  for (const theme of [gameDay, classic]) {
     expect(checkColors(theme.colors).filter(line => line.startsWith("Desktop won't paint"))).toEqual([])
     expect(theme.scene.svg.length < 55_000).toBe(true)
     expect(theme.scene.svg.includes('NaN')).toBe(false)
@@ -226,4 +230,110 @@ test('Game Day Classic draws the scene and strip that Game Day had before the re
   expect(classic.scene.svg.length).toBe(50_335)
   expect(classic.strip).toBe('football')
   expect(classic.colors.label).toBe('Game Day Classic')
+})
+
+/** The strip in use: what it says, and what it draws. */
+async function watch($: Parameters<Parameters<typeof test>[1]>[0]) {
+  const ui = await $.ui.mount(BAND)
+  const svg = async () => (await ui.find({ type: 'Svg' }))?.props
+
+  return {
+    alt: async () => String((await svg())?.alt),
+    source: async () => String((await svg())?.source),
+    close: () => ui.unmount(),
+  }
+}
+const FAIL = { tool: 'Bash', command: 'exit 1' } as const
+const YOU = { text: 'go on', wait: false, origin: { kind: 'composer' } } as const
+
+test('a touchdown plays once when the last step is done, then leaves the ball at rest', async ($, on) => {
+  const { clock } = engine(on)
+  await $.session.start(START)
+  const strip = await watch($)
+  await $.tool.call({ tool: PLAN, items: items('completed', 'in_progress') })
+  expect((await strip.source()).includes('TOUCHDOWN')).toBe(false)
+  await $.tool.call({ tool: PLAN, advance: true })
+  expect((await strip.source()).includes('TOUCHDOWN')).toBe(true)
+
+  // The end of the turn has nothing left to finish, so the play runs on.
+  await $.turn.complete({ answer: '', durationMs: 1, turnId: 'a', isAborted: false, reason: 'answer' })
+  await clock.advance(TOUCHDOWN_MS - 100)
+  expect((await strip.source()).includes('TOUCHDOWN')).toBe(true)
+  await clock.advance(300)
+  expect((await strip.source()).includes('TOUCHDOWN')).toBe(false)
+  expect(await strip.alt()).toBe('Football field: 2 of 2 steps done')
+  await strip.close()
+})
+
+test('a failure drops one flag, which stays where it fell until your next message', async ($, on) => {
+  const { clock } = engine(on)
+  await $.session.start(START)
+  const strip = await watch($)
+  const isDown = async () => (await strip.source()).includes('class="flag"')
+  await $.tool.call({ tool: PLAN, items: items('in_progress', 'pending', 'pending') })
+  expect(await isDown()).toBe(false)
+  await $.tool.call(FAIL)
+  expect(await strip.alt()).toBe('Football field: 0 of 3 steps done. Flag on the play')
+  expect((await strip.source()).includes('@keyframes drop')).toBe(true)
+  await clock.advance(1000)
+  expect((await strip.source()).includes('@keyframes drop')).toBe(false)
+  const lying = /<g transform="([^"]+)"><g class="flag"/.exec(await strip.source())?.[1]
+
+  // The ball moves on, and the flag does not. A notice does not pick it up.
+  await $.tool.call({ tool: PLAN, advance: true })
+  expect(/<g transform="([^"]+)"><g class="flag"/.exec(await strip.source())?.[1]).toBe(lying)
+  await $.prompt.submit({ ...YOU, origin: { kind: 'task-notification' } })
+  expect(await isDown()).toBe(true)
+  await $.prompt.submit(YOU)
+  expect(await isDown()).toBe(false)
+  await strip.close()
+})
+
+test('stopping a tool yourself is not a failure', async ($, on) => {
+  engine(on)
+  await $.session.start(START)
+  const strip = await watch($)
+  await $.tool.call({ ...FAIL, command: "The user doesn't want to proceed with this tool use." })
+  expect((await strip.source()).includes('class="flag"')).toBe(false)
+  await strip.close()
+})
+
+test('the preview plays both and gives the real drive back', async ($, on) => {
+  const { clock } = engine(on)
+  await $.session.start(START)
+  const strip = await watch($)
+  await $.tool.call({ tool: PLAN, items: items('completed', 'in_progress', 'pending') })
+  const before = await strip.alt()
+  await $.command.run({ ...TYPED, args: 'preview' })
+  expect((await strip.source()).includes('class="flag"')).toBe(true)
+  await clock.advance(3600)
+  expect((await strip.source()).includes('TOUCHDOWN')).toBe(true)
+  await clock.advance(TOUCHDOWN_MS + 200)
+  expect(await strip.alt()).toBe(before)
+
+  await $.command.run({ ...TYPED, args: 'game day classic' })
+  expect((await $.command.run({ ...TYPED, args: 'preview flag' })).text).toMatch(/part of Game Day/)
+  await strip.close()
+})
+
+test('Classic never shows a touchdown or a flag', () => {
+  const drive = { steps: ['completed' as const], from: 0, isTouchdown: true, flag: { at: 0, isFalling: true } }
+  expect(drawField(drive)).toBe(drawField({ steps: ['completed'], from: 0 }))
+  expect(drawField(drive, 'football-gold').includes('TOUCHDOWN')).toBe(true)
+})
+
+test('the flag stays on the field wherever the ball is', () => {
+  for (let done = 0; done <= 20; done += 1) {
+    const steps = Array.from({ length: 20 }, (_, i) => (i < done ? ('completed' as const) : ('pending' as const)))
+    const source = drawField(settle(throwFlag({ steps, from: 0 })), 'football-gold')
+    const x = Number(/translate\(([\d.]+) \d+\)"><g class="flag"/.exec(source)?.[1])
+    expect(x > 60 && x < 700).toBe(true)
+  }
+})
+
+test('a choice saved under the old name opens Game Day', async ($, on) => {
+  const { log } = engine(on, 'game-day-next')
+  await $.session.start(START)
+  expect(log).toEqual(['set Game Day'])
+  expect((await $.command.run({ ...TYPED, args: '' })).text).toMatch(/1\. Game Day \(on\)\n/)
 })

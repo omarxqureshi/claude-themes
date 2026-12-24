@@ -2,33 +2,24 @@
 
 ## Where we left off (December 24, 2026)
 
-**Done:** check-ins 1 to 4 are built, tested, installed and committed. That covers the camera angle, lights, PACKERS, stands, scoreboard, fans, yard numbers and snow. The new scene is installed as Game Day Next (`/scene game day next`). Game Day is unchanged, and Game Day Classic is saved as its own theme.
+**Done: all five check-ins** are built, tested, installed and committed. The layout is approved and locked.
 
-**Layout fixes after check-in 4,** from screenshots with the sidebar and side panel open and closed:
+- **Game Day** is now the end zone scene. **Game Day Classic** is the old one, unchanged, strip included. Game Day Next is gone, and a choice saved under that name opens Game Day. There is no Game Day Wide.
+- **PACKERS** has a brighter gold in the middle (`#e4a211`). Regular text over those letters is about 3.5:1 and muted text about 1.9:1, which was agreed.
+- **Touchdown:** when every step is done, the ball crosses the goal line, the end zone glows and TOUCHDOWN shows on the strip for two seconds. The whole play takes 3.4 seconds.
+- **Flag:** when a tool call in the main conversation fails, or an error ends a turn, a yellow flag drops beside the ball. It stays there until your next message. Stopping a tool yourself doesn't count, and neither do failures inside subagents.
+- Both are silent and stay inside the strip. With Reduce Motion on, they appear and disappear without moving.
+- **Preview:** `/scene preview` plays both. `/scene preview touchdown` and `/scene preview flag` play one.
 
-- Same camera angle, set back a little, so PACKERS clears the strip with up to two lines typed. Attached images still cover it.
-- Narrower light banks with softer inner bulbs, clear of the sidebar and of text in the usual layout.
-- Scoreboard moved right, clear of long messages. Gold hats moved out from behind the strip.
-- Left crowd filled in, and large flakes kept apart.
-- `preview/make.mjs` now draws the real layouts, and `preview/contrast.mjs` measures each one.
+**Decided along the way:**
 
-**Tweaks after the layout fixes:**
+- The camera sits back a little from the check-in 1 numbers, so PACKERS clears the strip with up to two lines typed. Attached images still cover it.
+- The far stand is three overlapping tiles of small, dim dots, which fade along the sides to hide the corners.
+- The right panel is solid `#08150e`. The app keeps the sidebar 26% see-through and a theme can't change that, so its tint and the scene behind it are darkened to match.
 
-- The far stand is packed with three overlapping tiles of small, dim dots, which fade along the sides to hide the corners.
-- Darker surfaces for this theme. The right panel is solid `#08150e`. The app keeps the sidebar 26% see-through and a theme can't change that, so its tint and the scene behind it are darkened to match.
-- The strip has its own look, `football-gold`, with the two PACKERS golds and a thinner trail. Game Day and Classic keep `football`.
+**Still to confirm in the Claude app:** the snow is still falling after 10 minutes, and the scene looks finished with Reduce Motion on. Both work in Chrome.
 
-**Still to confirm in the Claude app:**
-
-- The snow is still falling after 10 minutes. So far its motion has only been tested in Chrome.
-- Reduce Motion holds the snow still and the scene looks finished.
-
-**Next:** check-in 5, which has not started. Wait for Omar's go-ahead.
-
-1. Make the new scene the main Game Day. Switch to `/scene game day` before removing Game Day Next.
-2. Add the touchdown and the flag, in the strip only.
-
-**Good to know:** edit only `scenes/` in this folder, then run `scenes/install.sh`. The scene is about 52,000 of the 55,000 characters allowed, so adding to it means trimming something else.
+**Good to know:** edit only `scenes/` in this folder, then run `scenes/install.sh`. Open a new session after a change to anything in `scenes/hooks/`. The scene is about 52,000 of the 55,000 characters allowed.
 
 ## Context
 
