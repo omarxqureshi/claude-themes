@@ -106,7 +106,7 @@ Each check-in ends with a preview, an install and a look in the real app. Then I
 - PACKERS reuses the block letters and `paint()` from `source/game-day.ts`, turned to face the seats. It spans x 268-1592 at its base, so the P and S clear the text column in your usual layout.
 - P and S are full gold, `#ffb612`. A, C, K, E and R are dark gold, `#6e4f0b`, on darker turf, `#0f3022`.
 - **You check:** the field looks lit, and the middle letters still read as a word. They will be soft, at about 1.5:1 against the turf, which is the cost of keeping text readable over them.
-- Two versions of the middle letters to compare: dim alone, and dim with a thin, brighter gold outline. One is removed once you choose.
+- Decided in check-in 2: the plain dim letters. The version with a thin gold outline was tried and removed.
 
 ### Check-in 3: stands, scoreboard and fans
 

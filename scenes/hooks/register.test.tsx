@@ -4,7 +4,6 @@ import { expect, mock, test } from 'claude-code/testing'
 import gameDay from '../source/game-day'
 import classic from '../source/game-day-classic'
 import next from '../source/game-day-next'
-import nextDim from '../source/game-day-next-dim'
 import { drawField, finishTurn, progress, run } from './football'
 import { checkColors } from './make-colors.js'
 import { listThemes, pick } from './themes'
@@ -207,7 +206,7 @@ test('the strip has GB in both end zones until the ball takes the far one', () =
 })
 
 test('every theme is something the app will draw', () => {
-  for (const theme of [gameDay, classic, next, nextDim]) {
+  for (const theme of [gameDay, classic, next]) {
     expect(checkColors(theme.colors).filter(line => line.startsWith("Desktop won't paint"))).toEqual([])
     expect(theme.scene.svg.length < 55_000).toBe(true)
     expect(theme.scene.svg.includes('NaN')).toBe(false)

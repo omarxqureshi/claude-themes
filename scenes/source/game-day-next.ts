@@ -122,18 +122,12 @@ const GOLD = '#ffb612'
 /** As bright as gold can be with muted text over it still at 4.5:1. */
 const DIM_GOLD = '#6e4f0b'
 
-/**
- * The first and last letters stand clear of the words, in full gold. The rest
- * are dim, with or without a brighter edge. The edge is drawn under the fill,
- * so only the half outside the letter shows.
- */
-function lettering(edge: string | undefined): string {
+/** The first and last letters stand clear of the words, in full gold. The rest are dim. */
+function lettering(): string {
   const isOuter = (i: number) => i === 0 || i === WORD.text.length - 1
-  const inner = paint(i => !isOuter(i))
 
   return [
-    edge === undefined ? '' : `<path d="${inner}" fill="none" stroke="${edge}" stroke-width="4"/>`,
-    `<path d="${inner}" fill="${DIM_GOLD}"/>`,
+    `<path d="${paint(i => !isOuter(i))}" fill="${DIM_GOLD}"/>`,
     `<path d="${paint(isOuter)}" fill="${GOLD}"/>`,
   ].join('')
 }
@@ -221,40 +215,37 @@ const DEFS = [
   '</defs>',
 ].join('')
 
-/** The whole scene. `edge` colors a thin line around the dim letters. */
-export function draw(edge?: string): string {
-  return [
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDTH} ${HEIGHT}" preserveAspectRatio="xMidYMid slice">`,
-    DEFS,
-    box(0, 0, WIDTH, HEIGHT, '#07130e'),
-    farLamps,
-    // The masts first, so the stands hide their feet.
-    bank(-1),
-    bank(1),
-    // The scoreboard, on its own two legs, clear of the mast and below the lamps.
-    `<path d="M1388 320V350M1470 320V350" stroke="#33493f" stroke-width="6"/>`,
-    band(UPPER_FOOT, RIM, 'url(#upper)', '#16332a'),
-    band(LOWER_TOP, UPPER_FOOT, '#0a1a13', '#0a1a13'),
-    band(WALL_TOP, LOWER_TOP, 'url(#lower)', '#122b20'),
-    band(WALL_FOOT, WALL_TOP, 'url(#wall)', '#1f4032'),
-    `<rect x="1364" y="232" width="130" height="86" fill="#0b1511" stroke="#5d7468" stroke-width="3"/>`,
-    box(1376, 244, 106, 62, '#2c4a3d'),
-    // The ground between the wall and the field.
-    shape([[-WALL_FOOT.out, NEAR], [WALL_FOOT.out, NEAR], [WALL_FOOT.out, WALL_FOOT.end], [-WALL_FOOT.out, WALL_FOOT.end]], 'url(#ground)'),
-    shape(TURF, 'url(#turf)'),
-    shape([[-FIELD.side, 0], [FIELD.side, 0], [FIELD.side, FIELD.endZone], [-FIELD.side, FIELD.endZone]], 'url(#zone)'),
-    // Where each bank's light lands, held inside the field.
-    '<g clip-path="url(#field)">',
-    ...[380, CAMERA.x * 2 - 380].map(x => `<ellipse cx="${x}" cy="715" rx="150" ry="95" fill="url(#pool)"/>`),
-    '</g>',
-    lettering(edge),
-    `<path d="${Array.from({ length: 11 }, (_, i) => across(FIELD.endZone + i * 10)).join('')}" stroke="url(#chalk)" stroke-width="2.5"/>`,
-    `<path d="${outline(TURF)}" fill="none" stroke="url(#chalk)" stroke-width="3.5"/>`,
-    // Where the fans will stand.
-    box(0, 880, WIDTH, 120, '#040a07'),
-    '</svg>',
-  ].join('')
-}
+export const SCENE = [
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDTH} ${HEIGHT}" preserveAspectRatio="xMidYMid slice">`,
+  DEFS,
+  box(0, 0, WIDTH, HEIGHT, '#07130e'),
+  farLamps,
+  // The masts first, so the stands hide their feet.
+  bank(-1),
+  bank(1),
+  // The scoreboard, on its own two legs, clear of the mast and below the lamps.
+  `<path d="M1388 320V350M1470 320V350" stroke="#33493f" stroke-width="6"/>`,
+  band(UPPER_FOOT, RIM, 'url(#upper)', '#16332a'),
+  band(LOWER_TOP, UPPER_FOOT, '#0a1a13', '#0a1a13'),
+  band(WALL_TOP, LOWER_TOP, 'url(#lower)', '#122b20'),
+  band(WALL_FOOT, WALL_TOP, 'url(#wall)', '#1f4032'),
+  `<rect x="1364" y="232" width="130" height="86" fill="#0b1511" stroke="#5d7468" stroke-width="3"/>`,
+  box(1376, 244, 106, 62, '#2c4a3d'),
+  // The ground between the wall and the field.
+  shape([[-WALL_FOOT.out, NEAR], [WALL_FOOT.out, NEAR], [WALL_FOOT.out, WALL_FOOT.end], [-WALL_FOOT.out, WALL_FOOT.end]], 'url(#ground)'),
+  shape(TURF, 'url(#turf)'),
+  shape([[-FIELD.side, 0], [FIELD.side, 0], [FIELD.side, FIELD.endZone], [-FIELD.side, FIELD.endZone]], 'url(#zone)'),
+  // Where each bank's light lands, held inside the field.
+  '<g clip-path="url(#field)">',
+  ...[380, CAMERA.x * 2 - 380].map(x => `<ellipse cx="${x}" cy="715" rx="150" ry="95" fill="url(#pool)"/>`),
+  '</g>',
+  lettering(),
+  `<path d="${Array.from({ length: 11 }, (_, i) => across(FIELD.endZone + i * 10)).join('')}" stroke="url(#chalk)" stroke-width="2.5"/>`,
+  `<path d="${outline(TURF)}" fill="none" stroke="url(#chalk)" stroke-width="3.5"/>`,
+  // Where the fans will stand.
+  box(0, 880, WIDTH, 120, '#040a07'),
+  '</svg>',
+].join('')
 
 // The same colors as Game Day.
 const { theme: colors } = makeColors({
@@ -282,15 +273,12 @@ const { theme: colors } = makeColors({
   },
 })
 
-/** The theme, with an edge on the dim letters or without. */
-export const theme = (label: string, edge?: string) => ({
-  colors: { ...colors, label },
+export default {
+  colors,
   scene: {
-    svg: draw(edge),
+    svg: SCENE,
     alt: 'A football field under the lights at night, seen from the end zone seats',
     glass: { tint: '#08160f', blur: 0, opacity: 0.3 },
   },
   strip: 'football',
-})
-
-export default theme('Game Day Next', '#c88d12')
+}
