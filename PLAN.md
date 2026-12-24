@@ -113,6 +113,7 @@ Each check-in ends with a preview, an install and a look in the real app. Then I
 - Rows, aisles and a dense crowd with about a quarter gold specks, equally full on both sides.
 - The scoreboard in the right gap, and the uprights at the far end.
 - Dark beanie silhouettes along the bottom, some with gold hats, low enough not to cover PACKERS. The left group is slightly larger, to balance the scoreboard.
+- As built, the scene is about 49,000 characters, which leaves about 6,000 for the snow.
 - **You check:** the scene feels complete with the side panel open and the scoreboard hidden.
 
 ### Check-in 4: snow

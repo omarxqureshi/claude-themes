@@ -1,8 +1,8 @@
 import { makeColors } from '../hooks/make-colors.js'
 
 // The Game Day redesign, being built one check-in at a time (see PLAN.md).
-// Done: the camera angle (locked), the lights and the lettering. The stands,
-// the scoreboard and the fans are still flat stand-ins.
+// Done: the camera angle (locked), the lights, the lettering, the stands, the
+// scoreboard and the fans. The snow comes next.
 //
 // The app lays a 30% veil over the chat, which fades out across the side gaps.
 // So the gaps can be bright, and everything behind the words has a ceiling:
@@ -137,7 +137,7 @@ const GLOW = '#e6f0ff'
 
 /** Round dots, as one path. */
 const dots = (d: string, color: string, size: number, opacity = 1) =>
-  `<path d="${d}" fill="none" stroke="${color}" stroke-width="${size.toFixed(1)}" stroke-opacity="${opacity}" stroke-linecap="round"/>`
+  `<path d="${d}" fill="none" stroke="${color}" stroke-width="${Number(size.toFixed(1))}"${opacity === 1 ? '' : ` stroke-opacity="${opacity}"`} stroke-linecap="round"/>`
 
 /** Where both light banks hang, in yards. They run along the sideline, so they lean toward the far end. */
 const BANK = { out: 72, near: 88, far: 122, top: 50, foot: 42.5, rows: 4, columns: 8 }
@@ -184,6 +184,206 @@ const farLamps = [700, 1160]
   .map(x => dots([0, 1].flatMap(row => [0, 1, 2, 3, 4, 5].map(i => `M${x - 25 + i * 10} ${268 + row * 9}h.1`)).join(''), '#43524b', 5))
   .join('')
 
+/** A small seeded generator, so the scene comes out the same every time. */
+function random(seed: number): () => number {
+  let state = seed
+
+  return () => {
+    state = (state * 16807) % 2147483647
+
+    return state / 2147483647
+  }
+}
+
+const SIDEBAR = 256
+
+/** How brightly the scene is lit across the picture: 1 in the side gaps, 0 behind the words. */
+function litAt(x: number): number {
+  const fromMiddle = Math.abs(x - CAMERA.x)
+
+  return Math.min(1, Math.max(0, (fromMiddle - 418) / 112))
+}
+
+/** Gold, then three coats, from the brightest seats to those behind the words. */
+const CROWD = [
+  ['#e8a91c', '#8ea398', '#567063', '#0c1a14'],
+  ['#a87812', '#5f776b', '#3f584c', '#0c1a14'],
+  ['#674909', '#34503f', '#2a4537', '#0c1a14'],
+] as const
+
+const between = (low: Rail, high: Rail, at: number): Rail => ({
+  out: low.out + (high.out - low.out) * at,
+  end: low.end + (high.end - low.end) * at,
+  up: low.up + (high.up - low.up) * at,
+})
+
+/** Yards between aisles, and how wide one is. */
+const AISLE = { every: 15, width: 1.5 }
+
+/**
+ * A deck of seats: rows, aisles and a crowd, about a quarter of it in gold. The
+ * crowd is full in the side gaps, and thins and dims toward the words.
+ */
+function deck(low: Rail, high: Rail, look: { rows: number; seat: number; seed: number }): string {
+  const next = random(look.seed)
+  // Each color and size is one path. The moves are relative, which keeps it short.
+  const crowd = new Map<string, { d: string; x: number; y: number }>()
+  const add = (color: string, size: number, x: number, y: number) => {
+    const key = `${color} ${size}`
+    const path = crowd.get(key) ?? { d: 'M0 0', x: 0, y: 0 }
+    const right = Math.round(x - path.x)
+    const down = Math.round(y - path.y)
+    path.d += `m${right}${down < 0 ? '' : ' '}${down}h0`
+    path.x += right
+    path.y += down
+    crowd.set(key, path)
+  }
+  const sit = (place: Place) => {
+    const { x, y } = project(place)
+    const light = litAt(x)
+    const isKept = next() < (x < SIDEBAR ? 0.36 : 0.24 + 0.72 * light)
+    if (!isKept || x < 0 || x > WIDTH || y < 0) {
+      return
+    }
+    const yard = (SCALE * BACK) / (BACK + place[1])
+    const size = Math.min(6, Math.max(3, Math.round(yard * look.seat * 0.4)))
+    const pick = next()
+    const coat = pick < 0.25 ? 0 : pick < 0.5 ? 1 : pick < 0.8 ? 2 : 3
+    add(CROWD[light > 0.7 ? 0 : light > 0.2 ? 1 : 2][coat], size, x, y)
+  }
+  let lines = ''
+  for (let row = 0; row < look.rows; row += 1) {
+    const rail = between(low, high, (row + 0.6) / look.rows)
+    const step = between(low, high, row / look.rows)
+    if (row > 0) {
+      lines += `M${see([-step.out, 8, step.up])}L${see([-step.out, step.end, step.up])}L${see([step.out, step.end, step.up])}L${see([step.out, 8, step.up])}`
+    }
+    for (let across = -rail.out; across < rail.out; across += look.seat * 1.5) {
+      sit([across + next(), rail.end, rail.up])
+    }
+  }
+  // One side at a time, so a path never has to cross the picture between seats.
+  for (const side of [-1, 1]) {
+    for (let row = 0; row < look.rows; row += 1) {
+      const rail = between(low, high, (row + 0.6) / look.rows)
+      for (let depth = 6 + next() * look.seat; depth < rail.end; depth += look.seat * (0.85 + next() * 0.3)) {
+        if (depth % AISLE.every > AISLE.width) {
+          sit([side * rail.out, depth, rail.up + next() * 0.25])
+        }
+      }
+    }
+  }
+  let aisles = ''
+  for (let depth = AISLE.every; depth < low.end; depth += AISLE.every) {
+    for (const side of [-1, 1]) {
+      aisles += outline([
+        [side * low.out, depth, low.up], [side * low.out, depth + AISLE.width, low.up],
+        [side * high.out, depth + AISLE.width, high.up], [side * high.out, depth, high.up],
+      ])
+    }
+  }
+
+  return [
+    `<path d="${lines}" fill="none" stroke="#06100c" stroke-opacity="0.35" stroke-width="1.5"/>`,
+    `<path d="${aisles}" fill="#0a1712"/>`,
+    ...[...crowd].map(([key, { d }]) => {
+      const [color = '', size = '3'] = key.split(' ')
+
+      return dots(d, color, Number(size))
+    }),
+  ].join('')
+}
+
+/** The scoreboard, with a made-up score and nothing else on it. */
+const scoreboard = (() => {
+  const words = (x: number, y: number, size: number, fill: string, text: string) =>
+    `<text x="${x}" y="${y}" font-size="${size}" fill="${fill}">${text}</text>`
+
+  return [
+    // Its own two legs, clear of the light mast.
+    '<path d="M1390 316V356M1468 316V356" stroke="#33493f" stroke-width="6"/>',
+    '<rect x="1362" y="230" width="134" height="90" rx="3" fill="#060d0a" stroke="#6f877b" stroke-width="3"/>',
+    '<path d="M1429 238V286M1370 291H1488" stroke="#33493f" stroke-width="1.5"/>',
+    '<g font-family="system-ui,sans-serif" font-weight="700" text-anchor="middle">',
+    words(1396, 248, 11, '#dfe7e1', 'HOME'),
+    words(1462, 248, 11, '#dfe7e1', 'AWAY'),
+    words(1396, 282, 35, '#ffc53d', '24'),
+    words(1462, 282, 35, '#ffc53d', '17'),
+    words(1429, 309, 15, '#ffffff', '4TH  2:00'),
+    '</g>',
+  ].join('')
+})()
+
+/** The far goalposts. Words run across them, so they are as dim as the middle letters. */
+const uprights = (() => {
+  const depth = FIELD.length + 1
+  const half = 3.1
+  const bar = 3.4
+  const tip = 14
+
+  return `<path d="M${see([0, depth])}L${see([0, depth, bar])}M${see([-half, depth, tip])}L${see([-half, depth, bar])}L${see([half, depth, bar])}L${see([half, depth, tip])}" fill="none" stroke="#735209" stroke-width="3.5"/>`
+})()
+
+/** Someone in the stands in front of you, seen from behind. `x` and `y` are the middle of the head. */
+type Fan = readonly [x: number, y: number, size: number, isGold?: boolean]
+
+/** One row of fans, drawn a color at a time to keep the tags few. */
+function fans(row: readonly Fan[], look: { coat: string; edge: string }): string {
+  const n = (value: number) => value.toFixed(0)
+  const each = (some: readonly Fan[], draw: (x: number, y: number, r: number) => string) =>
+    some.map(([x, y, r]) => draw(x, y, r)).join('')
+  // Shoulders that slope up into a collar, which hides most of the neck.
+  const coats = each(row, (x, y, r) =>
+    [
+      `M${n(x - r * 2)} ${HEIGHT}V${n(y + r * 2.1)}`,
+      `Q${n(x - r * 1.9)} ${n(y + r * 1.35)} ${n(x - r * 0.8)} ${n(y + r * 1.1)}`,
+      `Q${n(x)} ${n(y + r * 0.62)} ${n(x + r * 0.8)} ${n(y + r * 1.1)}`,
+      `Q${n(x + r * 1.9)} ${n(y + r * 1.35)} ${n(x + r * 2)} ${n(y + r * 2.1)}V${HEIGHT}Z`,
+    ].join(''))
+  const heads = each(row, (x, y, r) => `M${n(x - r * 0.86)} ${n(y)}Q${n(x - r * 0.8)} ${n(y + r * 1.15)} ${n(x)} ${n(y + r * 1.15)}T${n(x + r * 0.86)} ${n(y)}Z`)
+  const hats = (isGold: boolean, wool: string, cuff: string) => {
+    const some = row.filter(one => (one[3] === true) === isGold)
+    const size = some[0]?.[2] ?? 1
+    const wools = each(some, (x, y, r) => `M${n(x - r * 0.96)} ${n(y)}C${n(x - r)} ${n(y - r * 1.5)} ${n(x + r)} ${n(y - r * 1.5)} ${n(x + r * 0.96)} ${n(y)}Z`)
+    // The fold sags a little, as it goes around the back of the head.
+    const folds = each(some, (x, y, r) => `M${n(x - r * 0.88)} ${n(y)}Q${n(x)} ${n(y + r * 0.26)} ${n(x + r * 0.88)} ${n(y)}`)
+    const ribs = each(some, (x, y, r) => `M${n(x)} ${n(y - r * 1.05)}V${n(y)}M${n(x - r * 0.3)} ${n(y - r)}Q${n(x - r * 0.52)} ${n(y - r * 0.5)} ${n(x - r * 0.5)} ${n(y)}M${n(x + r * 0.3)} ${n(y - r)}Q${n(x + r * 0.52)} ${n(y - r * 0.5)} ${n(x + r * 0.5)} ${n(y)}`)
+
+    return some.length === 0
+      ? ''
+      : [
+          dots(each(some, (x, y, r) => `M${n(x)} ${n(y - r * 1.2)}h.1`), cuff, size * 0.5),
+          `<path d="${wools}" fill="${wool}"/>`,
+          `<path d="${ribs}" fill="none" stroke="#000" stroke-opacity="0.22" stroke-width="1.5"/>`,
+          `<path d="${folds}" fill="none" stroke="${cuff}" stroke-width="${n(size * 0.36)}" stroke-linecap="round"/>`,
+        ].join('')
+  }
+
+  return [
+    `<path d="${heads}" fill="#020504"/>`,
+    `<path d="${coats}" fill="${look.coat}" stroke="${look.edge}"/>`,
+    hats(false, '#12291f', '#1d4334'),
+    hats(true, '#c98d10', '#e8a91c'),
+  ].join('')
+}
+
+// None stands higher than the end line. The left group is a little bigger, to
+// hold the scene when a side panel covers the scoreboard. The two before 260
+// show only with the sidebar closed, as do those just before 1360. The strip and
+// the message box always cover the middle, so nobody is drawn there.
+const BACK_ROW: Fan[] = [
+  [70, 861, 19], [136, 857, 19], [204, 862, 19],
+  [286, 858, 20, true], [338, 862, 20], [392, 857, 20], [444, 861, 20, true], [494, 858, 20],
+  [1268, 861, 19], [1322, 858, 19],
+  [1376, 862, 19], [1428, 859, 19, true], [1481, 863, 19], [1533, 859, 19], [1585, 862, 19, true],
+]
+const FRONT_ROW: Fan[] = [
+  [40, 930, 32], [128, 926, 32], [216, 931, 32],
+  [306, 920, 35], [396, 914, 38, true], [484, 924, 34],
+  [1316, 929, 31],
+  [1402, 932, 31], [1487, 926, 32, true], [1571, 931, 31],
+]
+
 const stop = (at: number, color: string, opacity = 1) =>
   `<stop offset="${at}" stop-color="${color}"${opacity === 1 ? '' : ` stop-opacity="${opacity}"`}/>`
 
@@ -223,14 +423,13 @@ export const SCENE = [
   // The masts first, so the stands hide their feet.
   bank(-1),
   bank(1),
-  // The scoreboard, on its own two legs, clear of the mast and below the lamps.
-  `<path d="M1388 320V350M1470 320V350" stroke="#33493f" stroke-width="6"/>`,
   band(UPPER_FOOT, RIM, 'url(#upper)', '#16332a'),
+  deck(UPPER_FOOT, RIM, { rows: 13, seat: 1.45, seed: 7 }),
   band(LOWER_TOP, UPPER_FOOT, '#0a1a13', '#0a1a13'),
   band(WALL_TOP, LOWER_TOP, 'url(#lower)', '#122b20'),
+  deck(WALL_TOP, LOWER_TOP, { rows: 17, seat: 1.15, seed: 19 }),
   band(WALL_FOOT, WALL_TOP, 'url(#wall)', '#1f4032'),
-  `<rect x="1364" y="232" width="130" height="86" fill="#0b1511" stroke="#5d7468" stroke-width="3"/>`,
-  box(1376, 244, 106, 62, '#2c4a3d'),
+  scoreboard,
   // The ground between the wall and the field.
   shape([[-WALL_FOOT.out, NEAR], [WALL_FOOT.out, NEAR], [WALL_FOOT.out, WALL_FOOT.end], [-WALL_FOOT.out, WALL_FOOT.end]], 'url(#ground)'),
   shape(TURF, 'url(#turf)'),
@@ -242,8 +441,11 @@ export const SCENE = [
   lettering(),
   `<path d="${Array.from({ length: 11 }, (_, i) => across(FIELD.endZone + i * 10)).join('')}" stroke="url(#chalk)" stroke-width="2.5"/>`,
   `<path d="${outline(TURF)}" fill="none" stroke="url(#chalk)" stroke-width="3.5"/>`,
-  // Where the fans will stand.
-  box(0, 880, WIDTH, 120, '#040a07'),
+  uprights,
+  // The dark of the crowd between the two groups, under the message box.
+  box(0, 900, WIDTH, 100, '#040a07'),
+  fans(BACK_ROW, { coat: '#07130e', edge: '#152b21' }),
+  fans(FRONT_ROW, { coat: '#040a07', edge: '#12251c' }),
   '</svg>',
 ].join('')
 
