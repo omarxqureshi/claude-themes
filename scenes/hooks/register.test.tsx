@@ -3,6 +3,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 
 import packers from '../source/packers'
+import rainyCity from '../source/rainy-city'
 import {
   drawField,
   endsWithQuestion,
@@ -45,9 +46,10 @@ const backdrop = (scene: string) =>
     props: { scene, plugin: 'scenes', glass: false },
   }) as const
 
-// Packers as built, one plain theme, and three broken files.
+// The two themes as built, one plain theme, and three broken files.
 const FILES: Record<string, string> = {
   'packers.json': JSON.stringify(packers),
+  'rainy-city.json': JSON.stringify(rainyCity),
   'plain.json': JSON.stringify({ colors: { ...packers.colors, label: 'Plain' } }),
   'cut-short.json': '{ "colors": {',
   'empty.json': '{}',
@@ -494,7 +496,7 @@ test('typing the command alone asks, marks the current theme and does what is pi
   expect(asked).toEqual([
     ['Packers (current)', 'Cut Short', MORE, 'Off'],
     ['Empty', 'Plain', MORE, 'Off'],
-    ['Refused', MORE, 'Off'],
+    ['Rainy City', 'Refused', MORE, 'Off'],
   ])
   answers.push('Off')
   expect((await $.command.run({ ...TYPED, args: '' })).text).toMatch(/default Claude Code look is back/)
@@ -535,4 +537,66 @@ test('a choice saved under an old name opens Packers', async ($, on) => {
   const { log } = engine(on, 'game-day')
   await $.session.start(START)
   expect(log).toEqual(['set Packers'])
+})
+
+const BESIDE = {
+  plugin: 'scenes',
+  component: 'BesidePrompt',
+  requestId: 'beside',
+  surface: 'desktop',
+  props: { maxColumns: 0, floatRows: 0, floatColumns: 0, isWorking: false, view: {} },
+} as const
+
+/** Whether the backdrop is a moving shader, a held one, or a picture that moves by itself. */
+const motionOf = (drawn: unknown) => {
+  const { type, props } = drawn as { type?: string; props?: { values?: { awake?: number } } }
+
+  return type === 'Shader' ? (props?.values?.awake === 1 ? 'moving' : 'held') : type
+}
+
+test('Rainy City lays a shader over one still picture, and Packers stays a single picture', async ($, on) => {
+  engine(on, 'rainy-city')
+  await $.session.start(START)
+  const city = await $.ui.render(backdrop('rainy-city'))
+  expect(motionOf(city)).toBe('moving')
+  expect(rainyCity.scene.svg).not.toMatch(/animation|<animate/)
+
+  await $.command.run({ ...TYPED, args: 'packers' })
+  const field = await $.ui.render(backdrop('packers'))
+  expect(motionOf(field)).toBe('Svg')
+})
+
+test('Rainy City holds still while the window is behind another, and Packers has no watcher', async ($, on) => {
+  engine(on, 'rainy-city')
+  await $.session.start(START)
+  const beside = await $.ui.mount(BESIDE)
+  await beside.setWindowFocused(false)
+  expect(motionOf(await $.ui.render(backdrop('rainy-city')))).toBe('held')
+  await beside.setWindowFocused(true)
+  expect(motionOf(await $.ui.render(backdrop('rainy-city')))).toBe('moving')
+  await beside.unmount()
+
+  await $.command.run({ ...TYPED, args: 'packers' })
+  expect(JSON.stringify(await $.ui.render(BESIDE))).not.toMatch(/watch/)
+})
+
+test('Rainy City holds still two minutes after the last thing happened, but never while Claude works', async ($, on) => {
+  const { clock } = engine(on, 'rainy-city')
+  await $.session.start(START)
+  const now = async () => motionOf(await $.ui.render(backdrop('rainy-city')))
+  await clock.advance(119_000)
+  expect(await now()).toBe('moving')
+  await clock.advance(2_000)
+  expect(await now()).toBe('held')
+
+  await $.session.state({ status: 'busy' })
+  expect(await now()).toBe('moving')
+  await clock.advance(600_000)
+  expect(await now()).toBe('moving')
+
+  await $.session.state({ status: 'idle' })
+  await clock.advance(119_000)
+  expect(await now()).toBe('moving')
+  await clock.advance(2_000)
+  expect(await now()).toBe('held')
 })

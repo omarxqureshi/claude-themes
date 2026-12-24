@@ -65,6 +65,8 @@ scene: {
 },
 ```
 
+`motion: 'rain'` in `scene` keeps the SVG still and moves things over it with a shader, `scenes/hooks/rain.ts`. The app then draws the picture once instead of every frame, and the motion stops when the window isn't in front or nothing has happened for two minutes. The shader is made to fit Rainy City's window, lamp and cat, so another scene needs its own. Two SVGs on top of each other don't work: the app only moves a scene that is one SVG.
+
 `strip: 'football'` adds the football strip, with its touchdown, flag and whistle. It is the only strip there is. Another kind needs code in `scenes/hooks/`, then a new session. `scenes/source/packers.ts` is the full example.
 
 ## Size and motion

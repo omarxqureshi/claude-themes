@@ -47,6 +47,13 @@ const FOLLOW_MS = 3000
 const drive = atom({ plugin: 'scenes', key: 'drive' } as const, EMPTY)
 const strip = atom({ plugin: 'scenes', key: 'strip' } as const, '')
 const demo = atom({ plugin: 'scenes', key: 'demo' } as const, null as Drive | null)
+// For a scene that a shader moves. Packers moves inside its own Svg and uses none of these.
+const motion = atom({ plugin: 'scenes', key: 'motion' } as const, '')
+const isFront = atom({ plugin: 'scenes', key: 'isFront' } as const, true)
+const isIdle = atom({ plugin: 'scenes', key: 'isIdle' } as const, false)
+
+/** With no message and no work for this long, the scene holds still. */
+const IDLE_MS = 120_000
 
 // Where a message of yours can come from. Notices and other sessions are not you.
 const YOURS: readonly string[] = ['composer', 'bridge', 'sdk', 'unclassified']
@@ -60,6 +67,22 @@ let active: { id: string; file: ThemeFile } | undefined
 
 async function themes($: EngineInterface): Promise<string[]> {
   return listThemes(await $.fs.list(`${$.plugin.root}/themes`))
+}
+
+let isBusy = false
+let resting: { cancel: () => void } | undefined
+
+/** Something happened: the scene moves, and the wait for it to rest starts over. */
+async function stir($: EngineInterface): Promise<void> {
+  resting?.cancel()
+  resting = undefined
+  if (active?.file.scene?.motion === undefined) {
+    return
+  }
+  await update($, isIdle, () => false)
+  if (!isBusy) {
+    resting = $.clock.after(IDLE_MS, () => void update($, isIdle, () => true))
+  }
 }
 
 // One switch at a time, in the order asked for, so the last pick is the one that stays.
@@ -84,12 +107,16 @@ async function show($: EngineInterface, id: string): Promise<void> {
     throw error
   }
   await update($, strip, () => file.strip ?? '')
+  await update($, motion, () => file.scene?.motion ?? '')
+  await stir($)
 }
 
 async function hide($: EngineInterface): Promise<void> {
   await $.theme.set(NO_THEME)
   active = undefined
   await update($, strip, () => '')
+  await update($, motion, () => '')
+  await stir($)
 }
 
 // The saved choice this session last acted on.
@@ -299,15 +326,51 @@ export const register: Register = on => {
     }
   })
 
-  on('ui.render', { component: 'Backdrop' }, ($, e, next) => {
+  on('ui.render', { component: 'Backdrop' }, async ($, e, next) => {
     const scene = active?.file.scene
 
     if (e.surface !== 'desktop' || scene === undefined || e.props.scene !== active?.id) {
       return next(e)
     }
-    const { Svg } = $.ui.resolve(e)
+    const { Shader, Svg } = $.ui.resolve(e)
+
+    if (scene.motion === 'rain') {
+      const isFrontNow = await read($, isFront)
+      const isIdleNow = await read($, isIdle)
+
+      return (
+        <Shader module="./rain.ts" values={{ awake: isFrontNow && !isIdleNow ? 1 : 0 }}>
+          <Svg source={scene.svg} alt={scene.alt} />
+        </Shader>
+      )
+    }
 
     return <Svg source={scene.svg} alt={scene.alt} isInteractive />
+  })
+
+  // Nothing to see here: it tells the scene when the window leaves the front.
+  on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
+    const moves = await read($, motion)
+
+    if (e.surface !== 'desktop' || moves === '') {
+      return next(e)
+    }
+    const { Client } = $.ui.resolve(e)
+
+    return <Client key="watch" module="./watch.tsx" props={null} width={0} height={0} />
+  })
+
+  on('ui.message', async ($, e, next) => {
+    if (e.element !== 'watch') {
+      return next(e)
+    }
+    const now = (e.data as { isFront?: unknown } | null)?.isFront !== false
+    await update($, isFront, () => now)
+    if (now) {
+      await stir($)
+    }
+
+    return {}
   })
 
   // The football strip. Each hook steps aside unless the theme in use has one.
@@ -355,8 +418,11 @@ export const register: Register = on => {
     return ran
   })
 
-  // The whistle: the app is showing an approval or a question of Claude's.
   on('session.state', async ($, e, next) => {
+    // Work keeps a scene moving. Once it stops, the wait to rest begins.
+    isBusy = e.status === 'busy'
+    await stir($)
+    // The whistle: the app is showing an approval or a question of Claude's.
     if (isFootball(active?.file.strip) && !isPicking) {
       const isWaiting = e.status === 'waiting'
       await update($, drive, now => (isWaiting ? waitFor(now, 'box') : now.wait === 'box' ? waitFor(now, undefined) : now))
@@ -367,6 +433,7 @@ export const register: Register = on => {
 
   // Your next message picks it up. A command such as /scene is not a message.
   on('prompt.submit', async ($, e, next) => {
+    await stir($)
     if (e.isMeta !== true && e.command === undefined && YOURS.includes(e.origin.kind)) {
       await update($, drive, answered)
     }

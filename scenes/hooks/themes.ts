@@ -19,7 +19,13 @@ export const currentId = (id: string): string => RENAMED[id] ?? id
 export type ThemeFile = {
   colors: ThemeColors
   /** The backdrop: one whole SVG, and how clear the panels over it are. */
-  scene?: { svg: string; alt: string; glass: { tint: string; blur: number; opacity: number } }
+  scene?: {
+    svg: string
+    alt: string
+    glass: { tint: string; blur: number; opacity: number }
+    /** What moves over a still Svg. Without it, the Svg does its own moving. */
+    motion?: 'rain'
+  }
   /** What to draw above the message box. */
   strip?: StripLook
 }

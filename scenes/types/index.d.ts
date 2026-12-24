@@ -18,6 +18,12 @@ declare module 'claude-code' {
       strip: string
       /** What `/scene preview` is showing in place of the real drive, or null. */
       demo: Drive | null
+      /** What moves over the scene of the theme in use, or ''. */
+      motion: string
+      /** Whether the window is in front. */
+      isFront: boolean
+      /** Whether nothing has happened for a while. */
+      isIdle: boolean
     }
   }
 }

@@ -7,7 +7,16 @@ import { readFileSync, writeFileSync } from 'node:fs'
 const theme = process.argv[2] ?? 'packers'
 const { scene, colors, strip: look } = JSON.parse(readFileSync(new URL(`../scenes/themes/${theme}.json`, import.meta.url), 'utf8'))
 const { drawField } = await import('../scenes/hooks/football.ts')
-const strip = look && drawField({ steps: ['completed', 'completed', 'in_progress', 'pending'], from: 0.25 })
+const { BRIDGE_HEIGHT, drawBridge } = await import('../scenes/hooks/bridge.ts')
+/** What each strip looks like partway, how tall its card is, and the colors of the panels around it. */
+const STRIPS = {
+  football: () => ({ svg: drawField({ steps: ['completed', 'completed', 'in_progress', 'pending'], from: 0.25 }), height: 74, card: '#10231a99', bubble: '#0b1b13', message: '#040a07' }),
+  bridge: () => ({
+    svg: drawBridge({ steps: ['Read the schedule loader', 'Skip byes in the record', 'Add a test', 'Run the tests'].map((name, i) => ({ name, status: i < 3 ? 'completed' : 'in_progress' })) }),
+    height: BRIDGE_HEIGHT + 34, card: '#0f1a2d99', bubble: '#1d3350', message: '#080f1c',
+  }),
+}
+const { svg: strip, height: tall, card, bubble: said, message } = STRIPS[look]?.() ?? { ...STRIPS.football(), svg: undefined }
 // A theme with no scene is its plain window color.
 const gray = shade => colors.inputs.dark[`gray-${shade}`]
 const { tint, opacity } = scene?.glass ?? { tint: gray(900), opacity: 0 }
@@ -62,11 +71,11 @@ function mock({ name, sidebar, panel, text, bubble, box, isBare }) {
 <div class="scene">${scene?.svg ?? ''}</div>
 <div style="${at(0, 0, WINDOW.width, WINDOW.height, veil(left, column))}"></div>
 ${isBare ? '</div></section>' : `${sidebar ? `<div style="${at(0, 0, sidebar, WINDOW.height, `background:color-mix(in srgb, ${tint} 74%, transparent);backdrop-filter:blur(56px);border-right:1px solid ${EDGE}`)}"><ul><li>New<li>Search<li>Projects<li>Your library<li>Scheduled</ul></div>` : ''}
-${text ? `<div class="words" style="${at(left + 22, 49, column - 44, box - 84 - 49)}">${words}</div>` : ''}
-${bubble ? `<div style="${at(left + 145, 201, column - 163, 72, 'background:#0b1b13;border:1px solid #ffffff33;border-radius:14px;box-sizing:border-box;padding:12px 18px')}">A longer message of yours, which reaches toward the scoreboard on the right side of the chat.</div>` : ''}
+${text ? `<div class="words" style="${at(left + 22, 49, column - 44, box - tall - 10 - 49)}">${words}</div>` : ''}
+${bubble ? `<div style="${at(left + 145, 201, column - 163, 72, `background:${said};border:1px solid #ffffff33;border-radius:14px;box-sizing:border-box;padding:12px 18px`)}">A longer message of yours, which reaches toward the scoreboard on the right side of the chat.</div>` : ''}
 <div style="${at(sidebar, 0, chat, 49, 'border-bottom:1px solid #ffffff22')}"></div>
-${strip ? `<div class="strip" style="${at(left, box - 84, column, 74, 'background:#10231a99;backdrop-filter:blur(12px);border-radius:14px;display:grid;place-items:center')}">${strip}</div>` : ''}
-<div style="${at(left, box, column, 860 - box, 'background:#040a07;border:1px solid #ffffff33;border-radius:14px;box-sizing:border-box')}"></div>
+${strip ? `<div class="strip" style="${at(left, box - tall - 10, column, tall, `background:${card};backdrop-filter:blur(12px);border-radius:14px;display:grid;place-items:center`)}">${strip}</div>` : ''}
+<div style="${at(left, box, column, 860 - box, `background:${message};border:1px solid #ffffff33;border-radius:14px;box-sizing:border-box`)}"></div>
 ${panel ? `<div style="${at(WINDOW.width - panel, 0, panel, WINDOW.height, `background:${colors.inputs.dark['gray-850']};border-left:1px solid ${EDGE}`)}"><p style="padding:16px 20px">Side panel</p></div>` : ''}
 </div></section>`}`
 }

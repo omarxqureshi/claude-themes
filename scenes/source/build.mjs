@@ -6,6 +6,7 @@ import { checkColors } from '../hooks/make-colors.js'
 
 /** The app takes 131,072 characters. Staying well under it keeps a scene light enough to move. */
 const LONGEST_SCENE = 55_000
+const STRIPS = ['football', 'bridge']
 
 function problemsWith(name, { colors, scene, strip }) {
   const svg = scene?.svg ?? ''
@@ -18,7 +19,7 @@ function problemsWith(name, { colors, scene, strip }) {
     svg.includes('NaN') && 'its scene has a NaN, so a sum in it went wrong',
     /<image|<script|https?:\/\/(?!www\.w3\.org\/)/.test(svg) && 'its scene has a picture, a script or a web address in it',
     scene && !(svg.startsWith('<svg') && scene.alt && scene.glass) && 'its scene needs svg, alt and glass',
-    strip !== undefined && strip !== 'football' && `there is no strip called "${strip}"`,
+    strip !== undefined && !STRIPS.includes(strip) && `there is no strip called "${strip}"`,
   ].filter(Boolean)
 }
 
