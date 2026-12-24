@@ -4,6 +4,14 @@
 
 **Done:** check-ins 1 to 4 are built, tested, installed and committed. That covers the camera angle, lights, PACKERS, stands, scoreboard, fans, yard numbers and snow. The new scene is installed as Game Day Next (`/scene game day next`). Game Day is unchanged, and Game Day Classic is saved as its own theme.
 
+**Layout fixes after check-in 4,** from screenshots with the sidebar and side panel open and closed:
+
+- Same camera angle, set back a little, so PACKERS clears the strip with up to two lines typed. Attached images still cover it.
+- Narrower light banks with softer inner bulbs, clear of the sidebar and of text in the usual layout.
+- Scoreboard moved right, clear of long messages. Gold hats moved out from behind the strip.
+- Left crowd filled in, and large flakes kept apart.
+- `preview/make.mjs` now draws the real layouts, and `preview/contrast.mjs` measures each one.
+
 **Still to confirm in the Claude app:**
 
 - The snow is still falling after 10 minutes. So far its motion has only been tested in Chrome.
@@ -14,7 +22,7 @@
 1. Make the new scene the main Game Day. Switch to `/scene game day` before removing Game Day Next.
 2. Add the touchdown and the flag, in the strip only.
 
-**Good to know:** edit only `scenes/` in this folder, then run `scenes/install.sh`. The scene is about 53,800 of the 55,000 characters allowed, so adding to it means trimming something else.
+**Good to know:** edit only `scenes/` in this folder, then run `scenes/install.sh`. The scene is about 53,000 of the 55,000 characters allowed, so adding to it means trimming something else.
 
 ## Context
 
@@ -135,7 +143,7 @@ Each check-in ends with a preview, an install and a look in the real app. Then I
 ### Check-in 4: snow
 
 - Three depths with a slight wind. Only the smallest flakes pass behind text.
-- As built: three moving groups and no mask. The large flakes have their own lanes in the side gaps. The scene is about 53,800 of the 55,000 characters allowed, so anything added to it later needs something else trimmed. Check-in 5's animations are in the strip, so they don't count toward this.
+- As built: three moving groups and no mask. The large flakes have their own lanes in the side gaps. The scene is about 53,000 of the 55,000 characters allowed, so anything added to it later needs something else trimmed. Check-in 5's animations are in the strip, so they don't count toward this.
 - **You check:** the snow has depth, doesn't distract, and is still moving after 10 minutes.
 
 ### Check-in 5: main theme, then touchdown and flag
