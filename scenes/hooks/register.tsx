@@ -6,6 +6,7 @@ import {
   describeBridge,
   drawBridge,
   failBridge,
+  FINISH_MS,
   finishBridge,
   isBridge,
   movesFor,
@@ -63,6 +64,7 @@ const strip = atom({ plugin: 'scenes', key: 'strip' } as const, '')
 const demo = atom({ plugin: 'scenes', key: 'demo' } as const, null as Drive | null)
 const bridge = atom({ plugin: 'scenes', key: 'bridge' } as const, NO_BRIDGE)
 const bridgeDemo = atom({ plugin: 'scenes', key: 'bridgeDemo' } as const, null as Bridge | null)
+const isCityLit = atom({ plugin: 'scenes', key: 'isCityLit' } as const, false)
 // For a scene that a shader moves. Only the rain rests: the snow of Packers doesn't use these yet.
 const motion = atom({ plugin: 'scenes', key: 'motion' } as const, '')
 const isFront = atom({ plugin: 'scenes', key: 'isFront' } as const, true)
@@ -219,6 +221,7 @@ async function choose($: EngineInterface, typed: string, ids: readonly string[])
 // Only the last play's timer counts, so an old one can't end a new play early.
 let plays = 0
 let sweeps = 0
+let finishes = 0
 let demos = 0
 
 /** Changes the drive. A touchdown or a falling flag is over by itself soon after. */
@@ -242,6 +245,21 @@ async function play($: EngineInterface, change: (now: Drive) => Drive): Promise<
   }
 }
 
+/** Lights up the city outside along with the strip's finish. The shader plays it once and lets it settle. */
+async function lightCity($: EngineInterface, shown: Bridge): Promise<void> {
+  if (movesFor(shown) !== FINISH_MS) {
+    return
+  }
+  finishes += 1
+  const mine = finishes
+  await update($, isCityLit, () => true)
+  $.clock.after(FINISH_MS, () => {
+    if (mine === finishes) {
+      void update($, isCityLit, () => false)
+    }
+  })
+}
+
 /** Changes the bridge. Once the change has played out, a drawing with no motion in it takes over. */
 async function light($: EngineInterface, change: (now: Bridge) => Bridge): Promise<void> {
   let after = NO_BRIDGE
@@ -253,6 +271,7 @@ async function light($: EngineInterface, change: (now: Bridge) => Bridge): Promi
     return after
   })
   if (isNew && after.isMoving === true) {
+    await lightCity($, after)
     sweeps += 1
     const mine = sweeps
     $.clock.after(movesFor(after) + 100, () => {
@@ -297,7 +316,7 @@ const BRIDGE_DEMOS: Record<string, { shots: BridgeShot[]; text: string }> = {
   },
   finished: {
     shots: [{ bridge: runBridge(demoAt(3), { advance: true }), ms: 5500 }],
-    text: 'Playing the finish: everything lit, and the middle tower glows, then settles.',
+    text: 'Playing the finish: everything lit, the middle tower glows, and windows light up across the city outside, then settle.',
   },
   failed: {
     shots: [{ bridge: failBridge(demoAt(2)), ms: 7500 }],
@@ -322,9 +341,12 @@ async function showBridgeDemo($: EngineInterface, name: string | undefined): Pro
     }
     await update($, bridgeDemo, () => shot?.bridge ?? null)
     if (shot !== undefined) {
+      await lightCity($, shot.bridge)
       $.clock.after(shot.ms, () => void next())
     }
   }
+  // A scene at rest would hold still through it.
+  await stir($)
   // Clears a preview still on the strip, so the same one can play from its start.
   await update($, bridgeDemo, () => null)
   await next()
@@ -390,6 +412,7 @@ export const register: Register = on => {
     // A preview cut off by a restart would otherwise stay.
     await update($, demo, () => null)
     await update($, bridgeDemo, () => null)
+    await update($, isCityLit, () => false)
     await update($, bridge, settleBridge)
     // So would a whistle for a box that is gone.
     await update($, drive, now => (now.wait === 'box' ? waitFor(now, undefined) : now))
@@ -442,9 +465,10 @@ export const register: Register = on => {
     if (scene.motion === 'rain') {
       const isFrontNow = await read($, isFront)
       const isIdleNow = await read($, isIdle)
+      const lit = (await read($, isCityLit)) ? 1 : 0
 
       return (
-        <Shader module="./rain.ts" values={{ awake: isFrontNow && !isIdleNow ? 1 : 0 }}>
+        <Shader module="./rain.ts" values={{ awake: isFrontNow && !isIdleNow ? 1 : 0, lit }}>
           <Svg source={scene.svg} alt={scene.alt} />
         </Shader>
       )

@@ -612,6 +612,32 @@ const named = (done: number) =>
   }))
 const MOVES = /animation:(?!none)/
 
+test('the city outside lights up once when Claude finishes, or in the preview, and not for a step or a failure', async ($, on) => {
+  const { clock } = engine(on, 'rainy-city')
+  await $.session.start(START)
+  const lit = async () => ((await $.ui.render(backdrop('rainy-city'))) as { props?: { values?: { lit?: number } } }).props?.values?.lit
+  await $.tool.call({ tool: PLAN, items: named(1) })
+  expect(await lit()).toBe(0)
+  await $.tool.call({ tool: 'Bash', command: 'exit 1' })
+  expect(await lit()).toBe(0)
+
+  await $.tool.call({ tool: PLAN, items: named(3) })
+  expect(await lit()).toBe(1)
+  await clock.advance(FINISH_MS + 200)
+  expect(await lit()).toBe(0)
+  // All of it is done already, so the end of the turn doesn't light it again.
+  await $.tool.call({ tool: PLAN, items: named(3) })
+  expect(await lit()).toBe(0)
+
+  await $.command.run({ ...TYPED, args: 'preview working' })
+  await clock.advance(1_000)
+  expect(await lit()).toBe(0)
+  await $.command.run({ ...TYPED, args: 'preview finished' })
+  expect(await lit()).toBe(1)
+  await clock.advance(FINISH_MS + 200)
+  expect(await lit()).toBe(0)
+})
+
 test('the bridge shows the steps by name, sweeps once when one is done, and then has no motion in it', async ($, on) => {
   const { clock } = engine(on, 'rainy-city')
   await $.session.start(START)

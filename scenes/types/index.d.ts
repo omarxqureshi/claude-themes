@@ -33,6 +33,8 @@ declare module 'claude-code' {
       bridge: Bridge
       /** What `/scene preview` is showing in place of the real bridge, or null. */
       bridgeDemo: Bridge | null
+      /** Set for a moment when Claude finishes, to light up the city outside the window. */
+      isCityLit: boolean
       /** What moves over the scene of the theme in use, or ''. */
       motion: string
       /** Whether the window is in front. */

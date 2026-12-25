@@ -25,16 +25,19 @@ function problemsWith(name, { colors, scene, strip }) {
 
 const here = new URL('.', import.meta.url)
 
-/** A shader file can't import, so the snow keeps its own copy of where the flakes are. */
-const hasSameFlakes = flakes => readFileSync(new URL('../hooks/snow.ts', here), 'utf8').replace(/\s/g, '').includes(JSON.stringify(flakes).slice(1, -1))
+/** A shader file can't import, so each keeps its own copy of what it needs from the picture. */
+const hasCopy = (shader, rows) => readFileSync(new URL(`../hooks/${shader}`, here), 'utf8').replace(/\s/g, '').includes(JSON.stringify(rows).slice(1, -1))
 
 for (const file of readdirSync(here).filter(name => name.endsWith('.ts'))) {
   const name = file.slice(0, -'.ts'.length)
   try {
-    const { default: theme, FLAKES } = await import(new URL(file, here).href)
+    const { default: theme, FLAKES, BUILDINGS } = await import(new URL(file, here).href)
     const problems = problemsWith(name, theme)
-    if (FLAKES && !hasSameFlakes(FLAKES)) {
+    if (FLAKES && !hasCopy('snow.ts', FLAKES)) {
       problems.push('hooks/snow.ts has other flakes than it does, so copy FLAKES there')
+    }
+    if (BUILDINGS && !hasCopy('rain.ts', BUILDINGS)) {
+      problems.push('hooks/rain.ts has other buildings than it does, so copy BUILDINGS there')
     }
     if (problems.length > 0) {
       throw new Error(problems.join('; '))

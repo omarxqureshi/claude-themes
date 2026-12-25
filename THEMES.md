@@ -68,7 +68,7 @@ scene: {
 `motion` in `scene` keeps the SVG still and moves things over it with a shader. **Anything that moves should be done this way.** The app draws a still SVG once, but one with any animation in it is drawn again on every screen refresh, however slowly it moves. There are two shaders, each made to fit its own scene, so another scene needs its own:
 
 - **`'snow'`**, `scenes/hooks/snow.ts`, for Packers. It holds a copy of where the flakes are, and the build stops if that differs from `scenes/source/packers.ts`.
-- **`'rain'`**, `scenes/hooks/rain.ts`, for Rainy City. This one also stops when the window isn't in front or nothing has happened for two minutes.
+- **`'rain'`**, `scenes/hooks/rain.ts`, for Rainy City. This one also stops when the window isn't in front or nothing has happened for two minutes. Its wave of city lights needs to know where the buildings are, so it keeps a copy of `BUILDINGS` from `scenes/source/rainy-city.ts`, and the build stops if the two differ.
 
 `strip` is what shows above the message box. There are two kinds, and another needs code in `scenes/hooks/`, then a new session:
 
@@ -78,7 +78,7 @@ scene: {
 ## Size and motion
 
 - **Keep a scene under 55,000 characters.** The build stops at that. The app itself takes 131,072, but a scene that is too heavy is held still. Packers uses about 51,500.
-- **Move only a few things.** Packers moves 232 flakes of snow, and Rainy City its rain, steam and the cat's tail. Keep everything else still.
+- **Move only a few things.** Packers moves 232 flakes of snow, and Rainy City its rain, steam, the cat's tail and a slow wave of city lights. Keep everything else still.
 - **To save space,** use patterns for crowds and textures, put many shapes in one path, and round to one decimal.
 - **Don't use** blur, blend effects, flashing, photos, custom fonts or logos.
 - **Make it look finished standing still.** Reduce Motion stops it, and the app's high-contrast setting hides it.

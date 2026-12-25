@@ -133,14 +133,36 @@ const DECO_AXIS = 1511.5
 /** The near one in the left gap, on this side of the water. */
 const TOWER: Block = [300, 408, 158]
 
+/** How the windows are spaced in each layer of the city, from the back to the front. */
+const LOOKS = {
+  slim: { across: 8, down: 10, width: 3, height: 4, lit: 0.36 },
+  mid: { across: 9, down: 11, width: 4, height: 5, lit: 0.3 },
+  near: { across: 10, down: 12, width: 5, height: 5, lit: 0.34 },
+  deco: { across: 8, down: 11, width: 4, height: 6, lit: 0.34 },
+  tower: { across: 15, down: 18, width: 9, height: 7, lit: 0.46 },
+}
+const SLIM: Block[] = [[716, 768, 456], [1070, 1100, 505]]
+
+/**
+ * Every building with windows, for the wave of lights in `hooks/rain.ts`: its edges,
+ * its top and its first window. A shader file can't import, so it keeps a copy, and
+ * the build stops if the two differ.
+ */
+export const BUILDINGS = ([[SLIM, LOOKS.slim], [MID, LOOKS.mid], [NEAR, LOOKS.near], [DECO.slice(0, 4), LOOKS.deco], [[TOWER], LOOKS.tower]] as const)
+  .flatMap(([blocks, look]) => blocks.map(([left, right, top]) => {
+    const count = Math.floor((right - left - 6) / look.across)
+
+    return [left, right, top, Math.round(left + (right - left - count * look.across + look.across - look.width) / 2)]
+  }))
+
 const city = [
   `<path d="${blocksPath(FAR, 690)}" fill="url(#far)"/>`,
   `<path d="${ROOFS}" fill="#14284a"/>`,
-  windows([[716, 768, 456], [1070, 1100, 505]], 690, { across: 8, down: 10, width: 3, height: 4, lit: 0.36 }, 9, ['#c99a55', '#7a6242', '#6f90bd']),
+  windows(SLIM, 690, LOOKS.slim, 9, ['#c99a55', '#7a6242', '#6f90bd']),
   `<path d="${blocksPath(MID, 690)}" fill="url(#mid)"/>`,
-  windows(MID, 690, { across: 9, down: 11, width: 4, height: 5, lit: 0.3 }, 41, ['#d9a352', '#83643a', '#6d92c4']),
+  windows(MID, 690, LOOKS.mid, 41, ['#d9a352', '#83643a', '#6d92c4']),
   `<path d="${blocksPath(NEAR, 690)}" fill="#0a1529"/>`,
-  windows(NEAR, 690, { across: 10, down: 12, width: 5, height: 5, lit: 0.34 }, 87, ['#e0a94f', '#8c683a', '#7298cc']),
+  windows(NEAR, 690, LOOKS.near, 87, ['#e0a94f', '#8c683a', '#7298cc']),
 ].join('')
 
 const deco = [
@@ -151,7 +173,7 @@ const deco = [
   `<path d="M1452 566H1572M1463 462H1560M1473 398H1550M1485 352H1538M1496 326H1527" stroke="#5b86b8" stroke-opacity="0.35"/>`,
   // Each tier's windows stop where the wider one below it begins.
   ...DECO.slice(0, 4).map((tier, i) =>
-    windows([tier], DECO[i - 1]?.[2] ?? 690, { across: 8, down: 11, width: 4, height: 6, lit: 0.34 + i * 0.05 }, 15 + i * 10, ['#ffc766', '#b08442', '#9cc2f2'])),
+    windows([tier], DECO[i - 1]?.[2] ?? 690, { ...LOOKS.deco, lit: LOOKS.deco.lit + i * 0.05 }, 15 + i * 10, ['#ffc766', '#b08442', '#9cc2f2'])),
   `<path d="M1500 340H1524" stroke="#ff9d8c" stroke-width="5" stroke-dasharray="4 4"/>`,
   `<path d="M${DECO_AXIS} 300V262" stroke="#2b4a72" stroke-width="2.5"/>`,
   '<rect x="1504" y="308" width="15" height="9" rx="2" fill="#f2465a"/><rect x="1507.5" y="298" width="8" height="9" rx="2" fill="#ffb3a8"/>',
@@ -161,7 +183,7 @@ const deco = [
 const tower = [
   `<path d="${blocksPath([TOWER], 760)}M322 158V140H372V158Z" fill="url(#tower)"/>`,
   '<path d="M408 158V760" stroke="#3a5a86" stroke-opacity="0.45" stroke-width="1.5"/>',
-  `<g id="tower-lit">${windows([TOWER], 690, { across: 15, down: 18, width: 9, height: 7, lit: 0.46 }, 12, ['#f0b454', '#a3783c', '#83abdf'])}</g>`,
+  `<g id="tower-lit">${windows([TOWER], 690, LOOKS.tower, 12, ['#f0b454', '#a3783c', '#83abdf'])}</g>`,
   // Their light, spread by the wet glass.
   '<use href="#tower-lit" filter="url(#bloom)" opacity="0.7"/>',
 ].join('')
