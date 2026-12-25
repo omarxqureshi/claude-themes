@@ -23,8 +23,8 @@ const MIDDLE = (TOWERS[0] + TOWERS[1]) / 2
 const EDGE = 34
 /** How bright the lights stay where something failed. */
 const DIM = 0.45
-/** What the right side fades into, behind the words. */
-const DARK = '#0c1728'
+/** What the right side fades into, behind the words: the same navy as the card and the message box. */
+export const NAVY = '#080f1c'
 
 export const NO_BRIDGE: Bridge = { steps: [], from: 0 }
 
@@ -187,11 +187,46 @@ const { far, near, windows, shine, ripples } = (() => {
   return { far, near, windows, shine, ripples }
 })()
 
+/** A few windows somebody left on, so the city never looks switched off. */
+const faint = (windows.match(/M[^M]+/g) ?? [])
+  .filter(one => Number(/ ([\d.]+)h/.exec(one)?.[1]) < DECK - 2 && isClear(Number(/^M([\d.]+)/.exec(one)?.[1]) + 1, 12))
+  .filter((_, i) => (i * 7) % 9 === 3)
+  .join('')
+
 /** A stone tower with two pointed arches, down to its foot in the water. */
 const stone = (x: number) => [
   `M${x - 10} ${TOWER_TOP}H${x + 10}V${TOWER_TOP + 3}H${x + 9}V50H${x - 9}V${TOWER_TOP + 3}H${x - 10}Z`,
   ...[-6.4, 1.4].map(dx => `M${n(x + dx)} 33V19Q${n(x + dx)} 15.5 ${n(x + dx + 2.5)} 12.8Q${n(x + dx + 5)} 15.5 ${n(x + dx + 5)} 19V33Z`),
 ].join('')
+
+/** The towers in one pair of colors, with the shade down their right side and their reflection. */
+const towers = (xs: readonly number[], face: string, shade: string) => [
+  `<path d="${xs.map(x => `M${x} 50V${HEIGHT}`).join('')}" stroke="${face}" stroke-opacity="0.2" stroke-width="15"/>`,
+  `<path fill-rule="evenodd" d="${xs.map(stone).join('')}" fill="${face}"/>`,
+  `<path d="${xs.map(x => `M${x + 7.7} ${TOWER_TOP + 3}V50`).join('')}" stroke="${shade}" stroke-opacity="0.5" stroke-width="2.6"/>`,
+].join('')
+
+/** When, from 0 to 1, a sweep that eases in and out has covered this part of its way. */
+function timeAt(part: number): number {
+  let [low, high] = [0, 1]
+  for (let i = 0; i < 20; i += 1) {
+    // The curve of CSS's own ease-in-out.
+    const middle = (low + high) / 2
+    const s = (() => {
+      let [a, b] = [0, 1]
+      for (let j = 0; j < 20; j += 1) {
+        const u = (a + b) / 2
+        if (3 * (1 - u) ** 2 * u * 0.42 + 3 * (1 - u) * u ** 2 * 0.58 + u ** 3 < middle) a = u
+        else b = u
+      }
+      return a
+    })()
+    if (3 * (1 - s) * s ** 2 + s ** 3 < part) low = middle
+    else high = middle
+  }
+
+  return low
+}
 
 const stop = (at: number, color: string, opacity = 1) => `<stop offset="${n(at * 100)}%" stop-color="${color}"${opacity === 1 ? '' : ` stop-opacity="${opacity}"`}/>`
 const downward = (id: string, stops: string) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${stops}</linearGradient>`
@@ -244,11 +279,20 @@ export function drawBridge(bridge: Bridge, { isWorking = false, isResting = fals
   const place = (part: number) => (part === 0 ? -EDGE : part === 1 ? WIDTH + EDGE : part * END)
   const front = place(at)
   const sweep = isMoving && !isDim ? place(bridge.from) - front : 0
+  // A tower is gray until the light gets to it, and then gold all at once.
+  const gold = TOWERS.filter(x => front >= x)
+  const turning = sweep === 0 ? [] : TOWERS.filter(x => front >= x !== front + sweep >= x)
   const [title, note] = words(bridge, isWorking)
   // The bulb nearest to where the light stopped is the one that turns red.
   const spot = BULBS.filter(x => x < 560).reduce((best, x) => (Math.abs(x - (failedAt ?? 0) * END) < Math.abs(best - (failedAt ?? 0) * END) ? x : best))
   const style = [
     sweep !== 0 ? `.front{animation:front ${SWEEP_MS}ms ease-in-out both}@keyframes front{from{transform:translateX(${n(sweep)}px)}}` : '',
+    ...turning.map(x => {
+      const reached = timeAt((front + sweep - x) / sweep) * 100
+      const [before, after] = front >= x ? [0, 1] : [1, 0]
+
+      return `.gold${x}{animation:gold${x} ${SWEEP_MS}ms linear both}@keyframes gold${x}{0%,${n(Math.max(0, reached - 7))}%{opacity:${before}}${n(Math.min(100, reached + 7))}%,100%{opacity:${after}}}`
+    }),
     isMoving && isDim ? `.lights{animation:dim ${FAIL_MS}ms ease-out both}@keyframes dim{from{opacity:1}}` : '',
     // Past a failure, the lights come back up as they move on.
     isMoving && !isDim && bridge.from === failedAt ? `.lights{animation:rise ${SWEEP_MS}ms ease-out both}@keyframes rise{from{opacity:${DIM}}}` : '',
@@ -268,31 +312,30 @@ export function drawBridge(bridge: Bridge, { isWorking = false, isResting = fals
     `<clipPath id="card"><rect width="${WIDTH}" height="${HEIGHT}" rx="9"/></clipPath>`,
     downward('dusk', stop(0, '#14294a') + stop(0.45, '#1f3f66') + stop(0.75, '#2a4a72')),
     downward('water', stop(0, '#1d3557') + stop(1, '#101f38')),
-    `<linearGradient id="close" gradientUnits="userSpaceOnUse" x1="470" y1="0" x2="${END + 30}" y2="0">${stop(0, DARK, 0)}${stop(0.45, DARK, 0.4)}${stop(0.8, DARK, 0.9)}${stop(1, DARK)}</linearGradient>`,
+    `<linearGradient id="close" gradientUnits="userSpaceOnUse" x1="470" y1="0" x2="${END + 30}" y2="0">${stop(0, NAVY, 0)}${stop(0.45, NAVY, 0.4)}${stop(0.8, NAVY, 0.9)}${stop(1, NAVY)}</linearGradient>`,
     `<linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="${n(front - EDGE)}" y1="0" x2="${n(front + EDGE)}" y2="0">${stop(0, '#fff')}${stop(1, '#fff', 0)}</linearGradient>`,
     `<mask id="lit" maskUnits="userSpaceOnUse" x="0" y="0" width="${WIDTH}" height="${HEIGHT}"><rect class="front" x="${-WIDTH * 2}" width="${WIDTH * 5}" height="${HEIGHT}" fill="url(#edge)"/></mask>`,
     `<radialGradient id="glow">${stop(0, '#ffe3a0', 0.72)}${stop(0.35, '#ffcf7a', 0.32)}${stop(1, '#ffcf7a', 0)}</radialGradient>`,
     hasFailed ? `<radialGradient id="red">${stop(0, '#ff4f62', 0.85)}${stop(0.35, '#ff4f62', 0.34)}${stop(1, '#ff4f62', 0)}</radialGradient>` : '',
     '</defs>',
     '<g clip-path="url(#card)">',
-    `<rect width="${WIDTH}" height="${HEIGHT}" fill="url(#dusk)"/>`,
+    `<rect width="${WIDTH}" height="${HEIGHT}" fill="${NAVY}"/><rect width="${END + 40}" height="${HEIGHT}" fill="url(#dusk)"/>`,
     `<path d="${far}" fill="#2b4a70"/>`,
-    `<rect y="${SHORE}" width="${WIDTH}" height="${HEIGHT - SHORE}" fill="url(#water)"/>`,
-    isDone ? `<rect class="bay" y="${SHORE}" width="${WIDTH}" height="${HEIGHT - SHORE}" fill="#4d78ab" fill-opacity="0.5" opacity="0"/>` : '',
+    `<rect y="${SHORE}" width="${END + 40}" height="${HEIGHT - SHORE}" fill="url(#water)"/>`,
+    isDone ? `<rect class="bay" y="${SHORE}" width="${END + 40}" height="${HEIGHT - SHORE}" fill="#4d78ab" fill-opacity="0.5" opacity="0"/>` : '',
     isDone ? `<ellipse class="crown" cx="${MIDDLE}" cy="10" rx="74" ry="32" fill="url(#glow)" opacity="0.72"/>` : '',
     `<path d="${near}${HALL}${CROWN}" fill="#0f1d35"/>`,
     `<path d="${ripples}" stroke="#6f93c0" stroke-opacity="0.2"/>`,
-    // The towers' own reflection, and windows you can just make out before they are lit.
-    `<path d="${TOWERS.map(x => `M${x} 50V${HEIGHT}`).join('')}" stroke="#b98d5e" stroke-opacity="0.2" stroke-width="15"/>`,
-    `<path d="${windows}" stroke="#2b4163" stroke-width="2.4"/>`,
+    // Windows you can just make out before they are lit, and the few left on.
+    `<path d="${windows}" stroke="#2b4163" stroke-width="2.4"/><path d="${faint}" stroke="#ffd07c" stroke-opacity="0.42" stroke-width="2.4"/>`,
     `<g mask="url(#lit)"><g ${lights}><path d="${windows}" stroke="#ffd07c" stroke-width="2.4"/><path d="${shine}" stroke="#f0b566" stroke-opacity="0.22" stroke-width="3.4" stroke-linecap="round"/><path d="${shine}" stroke="#f0b566" stroke-opacity="0.5" stroke-width="1.5"/></g></g>`,
     isDone ? `<path class="cap" d="${CROWN}" fill="#ffeab8"/>` : '',
     // The bridge, in front of the city and lighter than it.
     `<path d="${hangers}" stroke="#a9c0e2" stroke-opacity="0.32" stroke-width="0.8"/>`,
     `<path d="M0 ${DECK + 0.8}H${END + 40}" stroke="#a9c2e6" stroke-width="2"/><path d="M0 ${DECK + 2.8}H${END + 40}" stroke="#0c182c" stroke-width="2"/>`,
     `<path d="${curve}" fill="none" stroke="#a9c2e6" stroke-width="1.5"/>`,
-    `<path fill-rule="evenodd" d="${TOWERS.map(stone).join('')}" fill="#c99d6a"/>`,
-    `<path d="${TOWERS.map(x => `M${x + 7.7} ${TOWER_TOP + 3}V50`).join('')}" stroke="#7d5f43" stroke-opacity="0.5" stroke-width="2.6"/>`,
+    towers(TOWERS, '#7f8c9e', '#3f4b5d'),
+    ...TOWERS.filter(x => gold.includes(x) || turning.includes(x)).map(x => `<g class="gold${x}"${gold.includes(x) ? '' : ' opacity="0"'}>${towers([x], '#c99d6a', '#7d5f43')}</g>`),
     `<path d="${bulbs}" stroke="#7f95ba" stroke-width="2.4" stroke-linecap="round"/>`,
     `<g mask="url(#lit)"><g ${lights} stroke="#ffd685" stroke-linecap="round"><path d="${bulbs}" stroke-opacity="0.16" stroke-width="11"/><path d="${bulbs}" stroke-opacity="0.26" stroke-width="7"/><path d="${bulbs}" stroke="#fff1c9" stroke-width="3.6"/></g></g>`,
     `<rect x="470" width="${WIDTH - 470}" height="${HEIGHT}" fill="url(#close)"/>`,

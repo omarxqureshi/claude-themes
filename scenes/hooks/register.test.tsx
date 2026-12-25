@@ -743,3 +743,31 @@ test('every bridge draws clean, whatever the number of steps, and fits the size 
     }
   }
 })
+
+test('the towers are gray until the light reaches them, then gold, and a few windows are faintly on at Ready', () => {
+  const at = (done: number) => runBridge(NO_BRIDGE, { items: named(done) })
+  const golds = (source: string) => (source.match(/<g class="gold\d+">/g) ?? []).length
+  const ready = drawBridge(NO_BRIDGE)
+  expect(golds(ready)).toBe(0)
+  expect(ready).not.toMatch(/#c99d6a/)
+  expect(ready).toMatch(/stroke="#ffd07c" stroke-opacity="0.42"/)
+  expect(ready).not.toMatch(MOVES)
+  // The towers stand 29% and 73% of the way along, so of three steps the first passes one and the last the other.
+  expect([0, 1, 2, 3].map(done => golds(drawBridge(settleBridge(at(done)))))).toEqual([0, 1, 1, 2])
+  // While it plays, only the tower being passed changes, and nothing is left moving after.
+  const passing = runBridge(settleBridge(at(0)), { advance: true })
+  expect(drawBridge(passing).match(/\.gold\d+\{animation/g)?.length).toBe(1)
+  expect(drawBridge(settleBridge(passing))).not.toMatch(MOVES)
+  // A failure doesn't turn a tower back.
+  expect(golds(drawBridge(settleBridge(failBridge(settleBridge(at(1))))))).toBe(1)
+})
+
+test('the bridge has a navy card behind the picture, and the football field has none', async ($, on) => {
+  engine(on, 'rainy-city')
+  await $.session.start(START)
+  const city = JSON.stringify(await $.ui.render(BAND))
+  expect(city).toMatch(/"backgroundColor":"#080f1c"/)
+  expect(city.indexOf('#080f1c') < city.indexOf('Bridge at night')).toBe(true)
+  await $.command.run({ ...TYPED, args: 'packers' })
+  expect(JSON.stringify(await $.ui.render(BAND))).not.toMatch(/backgroundColor/)
+})

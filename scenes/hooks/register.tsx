@@ -9,6 +9,7 @@ import {
   finishBridge,
   isBridge,
   movesFor,
+  NAVY,
   NO_BRIDGE,
   restartBridge,
   runBridge,
@@ -66,6 +67,9 @@ const bridgeDemo = atom({ plugin: 'scenes', key: 'bridgeDemo' } as const, null a
 const motion = atom({ plugin: 'scenes', key: 'motion' } as const, '')
 const isFront = atom({ plugin: 'scenes', key: 'isFront' } as const, true)
 const isIdle = atom({ plugin: 'scenes', key: 'isIdle' } as const, false)
+
+/** Around the navy card of the bridge, as around the message box. */
+const HAIRLINE = '#262e3b'
 
 /** With no message and no work for this long, the scene holds still. */
 const IDLE_MS = 120_000
@@ -489,7 +493,7 @@ export const register: Register = on => {
     if (e.surface !== 'desktop' || e.props.hasSurvey || !(isFootball(look) || isBridge(look))) {
       return next(e)
     }
-    const { Svg } = $.ui.resolve(e)
+    const { Box, Svg } = $.ui.resolve(e)
 
     if (isBridge(look)) {
       const mine = await read($, bridge)
@@ -498,7 +502,19 @@ export const register: Register = on => {
       // The red bulb rests with the rain. Asked for only while there is one, so nothing else redraws the strip.
       const isResting = shown.failedAt !== undefined && (!(await read($, isFront)) || (await read($, isIdle)))
 
-      return <Svg source={drawBridge(shown, { isWorking, isResting })} alt={describeBridge(shown, isWorking)} />
+      // The app paints its card a faint white, and no theme color reaches only that. So the strip lays its own
+      // navy over it: out through the card's 14 by 12 pixels of padding, in lines of 20 and characters of 8.4,
+      // and two pixels short, as going past the edge at a larger text size would make the card scroll.
+      return (
+        <Box flexDirection="column">
+          <Box position="absolute" top={-0.59} bottom={-0.59} left={-1.2} right={-1.2} backgroundColor={NAVY} borderStyle="round" borderColor={HAIRLINE} />
+          <Box flexDirection="column">
+            {/* Takes no room. Holding a placed Box is what puts this one, and so the picture, in front of the navy. */}
+            <Box position="absolute" top={0} left={0} width={0} height={0} />
+            <Svg source={drawBridge(shown, { isWorking, isResting })} alt={describeBridge(shown, isWorking)} />
+          </Box>
+        </Box>
+      )
     }
     // Both are read each time, so the strip follows either one.
     const real = await read($, drive)
