@@ -1,4 +1,16 @@
-import type { Drive, Flag, Step, Wait } from '../types'
+import { moveSteps, progress } from '../../hooks/strip'
+import type { Play, Strip } from '../../hooks/strip'
+import type { Step, Wait } from '../../types'
+
+// The Packers strip: a football field. The ball moves down it as steps are done, and
+// the last one is a touchdown. A failure drops a penalty flag, and a whistle beside
+// the ball means Claude is waiting on you.
+
+/** A penalty flag: how far down the field it lies, and whether the ref is still to be seen throwing it. */
+type Flag = { at: number; isFalling: boolean }
+
+/** Where the ball is, where it was before the last play, and what is happening on the field. */
+export type Drive = { steps: Step[]; from: number; isTouchdown?: boolean; flag?: Flag; wait?: Wait }
 
 const WIDTH = 760
 const HEIGHT = 40
@@ -8,54 +20,10 @@ const SOFT_GOLD = '#b8830f'
 const END_ZONE = 50
 const YARDS = WIDTH - END_ZONE * 2
 
-/** What a theme can ask to have drawn above the message box. */
-export type StripLook = 'football' | 'bridge'
-
-export function isFootball(strip: string | undefined): strip is 'football' {
-  return strip === 'football'
-}
-
-export const EMPTY: Drive = { steps: [], from: 0 }
-
-/** How far the ball is down the field, from 0 to 1. */
-export function progress(steps: readonly Step[]): number {
-  return steps.length === 0 ? 0 : steps.filter(step => step === 'completed').length / steps.length
-}
-
-/** What a call of the app's plan tool carries. */
-export type Play = {
-  items?: readonly { status: Step; content?: string }[]
-  advance?: boolean
-  done?: readonly number[]
-  start?: number
-}
-
-/** The steps after a call of the plan tool: a new list, or a move along it. */
-export function moveSteps(before: readonly Step[], play: Play): Step[] {
-  let steps = play.items ? play.items.map(item => item.status) : [...before]
-  const finish = (step: Step): Step => (step === 'in_progress' ? 'completed' : step)
-
-  if (play.advance === true) {
-    steps = steps.map(finish)
-    const following = steps.indexOf('pending')
-    if (following !== -1) {
-      steps[following] = 'in_progress'
-    }
-  }
-  for (const number of play.done ?? []) {
-    if (steps[number - 1] !== undefined) {
-      steps[number - 1] = 'completed'
-    }
-  }
-  if (play.start !== undefined && steps[play.start - 1] !== undefined) {
-    steps[play.start - 1] = 'in_progress'
-  }
-
-  return steps
-}
+const START: Drive = { steps: [], from: 0 }
 
 /** The drive after a call of the plan tool. */
-export const run = (drive: Drive, play: Play): Drive => advance(drive, moveSteps(drive.steps, play))
+const run = (drive: Drive, play: Play): Drive => advance(drive, moveSteps(drive.steps, play))
 
 /** The drive with its steps moved on. Finishing the last one is a touchdown. */
 function advance(drive: Drive, steps: Step[]): Drive {
@@ -74,33 +42,33 @@ function marks({ flag, wait }: Drive): Pick<Drive, 'flag' | 'wait'> {
   return { ...(flag && { flag: { ...flag, isFalling: false } }), ...(wait && { wait }) }
 }
 
-/** The ball back at the start, for the next turn. */
-export const restart = (drive: Drive): Drive => ({ ...EMPTY, ...marks(drive) })
+/** A finished drive goes back to the start with the next turn. */
+const restart = (drive: Drive): Drive => (progress(drive.steps) === 1 ? { ...START, ...marks(drive) } : drive)
 
 /** Whether a touchdown or a throw is running. Drawing anything new would start it over. */
 const isBusy = (drive: Drive): boolean => drive.isTouchdown === true || drive.flag?.isFalling === true
 
 /** The field once a play is over: everything where it came to rest, with nothing left to replay. */
-export function settle(drive: Drive): Drive {
+function settle(drive: Drive): Drive {
   return { steps: drive.steps, from: progress(drive.steps), ...marks(drive) }
 }
 
 /** The ref throws a flag at the ball. With one already down, more failures add nothing. */
-export function throwFlag(drive: Drive): Drive {
+function fail(drive: Drive): Drive {
   const at = progress(drive.steps)
 
   return drive.flag === undefined ? { ...settle(drive), flag: { at, isFalling: true } } : drive
 }
 
 /** Your message: the flag is picked up, and nothing waits on you. */
-export function answered(drive: Drive): Drive {
+function answer(drive: Drive): Drive {
   return drive.flag === undefined && drive.wait === undefined
     ? drive
     : { steps: drive.steps, from: progress(drive.steps) }
 }
 
 /** Sets or clears what Claude waits on. A play that is running finishes first. */
-export function waitFor(drive: Drive, wait: Wait | undefined): Drive {
+function waitFor(drive: Drive, wait: Wait | undefined): Drive {
   if (drive.wait === wait) {
     return drive
   }
@@ -109,13 +77,8 @@ export function waitFor(drive: Drive, wait: Wait | undefined): Drive {
   return { ...rest, ...(wait && { wait }) }
 }
 
-/** Whether a reply ends by asking you something. */
-export function endsWithQuestion(answer: string): boolean {
-  return /\?["'”’)*_\s]*$/.test(answer)
-}
-
 /** The app checks off the step in hand when a turn ends well, so the ball does too. */
-export function finishTurn(drive: Drive): Drive {
+function finish(drive: Drive): Drive {
   return drive.steps.includes('in_progress')
     ? advance(drive, drive.steps.map(step => (step === 'in_progress' ? 'completed' : step)))
     : drive
@@ -126,7 +89,7 @@ function ballX(at: number): number {
   return at >= 1 ? WIDTH - END_ZONE / 2 : END_ZONE + at * YARDS
 }
 
-export function describe(drive: Drive): string {
+function describe(drive: Drive): string {
   const done = drive.steps.filter(step => step === 'completed').length
   const field =
     drive.steps.length === 0
@@ -252,7 +215,7 @@ function whistle(ball: number, flag: Flag | undefined): Mark {
   }
 }
 
-export function drawField(drive: Drive): string {
+function draw(drive: Drive): string {
   const at = progress(drive.steps)
   const x = ballX(at)
   const none = { style: '', art: '', under: '' }
@@ -313,3 +276,38 @@ export function drawField(drive: Drive): string {
     '</svg>',
   ].join('')
 }
+
+/** Made-up steps, half of them done. */
+const HALFWAY: Drive = { steps: ['completed', 'completed', 'in_progress', 'pending'], from: 0.5 }
+
+const football: Strip<Drive> = {
+  start: START,
+  run,
+  finish,
+  fail,
+  answer,
+  restart,
+  settle,
+  wait: waitFor,
+  movesFor: drive => (drive.isTouchdown === true ? TOUCHDOWN_MS : drive.flag?.isFalling === true ? FLAG_MS : 0),
+  isFinishing: drive => drive.isTouchdown === true,
+  draw,
+  describe,
+  height: 74,
+  previews: {
+    flag: {
+      shots: [{ state: fail(HALFWAY), ms: 3500 }],
+      text: 'The ref is throwing a flag. This one clears by itself. A real one stays until your next message.',
+    },
+    whistle: {
+      shots: [{ state: { ...HALFWAY, wait: 'box' }, ms: 2500 }],
+      text: 'Showing the whistle, which means Claude is waiting on you.',
+    },
+    touchdown: {
+      shots: [{ state: { steps: ['completed', 'completed', 'completed', 'completed'], from: 0.75, isTouchdown: true }, ms: TOUCHDOWN_MS + 100 }],
+      text: 'Playing the touchdown on the strip.',
+    },
+  },
+}
+
+export default football

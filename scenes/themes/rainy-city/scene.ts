@@ -1,14 +1,14 @@
-import { makeColors } from '../hooks/make-colors.js'
+import { makeColors } from '../../hooks/make-colors.js'
 
 // Rainy City: a dark room at night, looking across the water at New York.
 //
 // This is the still picture: the room, the city, the lamp and the cat. The app draws
 // it once and keeps it, so it can afford soft blurs and a lot of windows. All that
-// moves is drawn over it by `hooks/rain.ts`, which uses the same measurements, so a
+// moves is drawn over it by `motion.ts`, which uses the same measurements, so a
 // change to the window, the lamp, the cat or the mug here may need one there too.
 //
 // Behind the words everything stays dim: muted text needs 4.5:1.
-// `node preview/contrast.mjs rainy-city` measures it.
+// `node tools/contrast.mjs rainy-city` measures it.
 
 const WIDTH = 1600
 const HEIGHT = 1000
@@ -144,11 +144,11 @@ const LOOKS = {
 const SLIM: Block[] = [[716, 768, 456], [1070, 1100, 505]]
 
 /**
- * Every building with windows, for the wave of lights in `hooks/rain.ts`: its edges,
+ * Every building with windows, for the wave of lights in `motion.ts`: its edges,
  * its top and its first window. A shader file can't import, so it keeps a copy, and
  * the build stops if the two differ.
  */
-export const BUILDINGS = ([[SLIM, LOOKS.slim], [MID, LOOKS.mid], [NEAR, LOOKS.near], [DECO.slice(0, 4), LOOKS.deco], [[TOWER], LOOKS.tower]] as const)
+const BUILDINGS = ([[SLIM, LOOKS.slim], [MID, LOOKS.mid], [NEAR, LOOKS.near], [DECO.slice(0, 4), LOOKS.deco], [[TOWER], LOOKS.tower]] as const)
   .flatMap(([blocks, look]) => blocks.map(([left, right, top]) => {
     const count = Math.floor((right - left - 6) / look.across)
 
@@ -451,3 +451,6 @@ export default {
   },
   strip: 'bridge',
 }
+
+/** What `motion.ts` keeps a copy of, as it can't import. The build stops if the two differ. */
+export const MOTION_TABLE = BUILDINGS

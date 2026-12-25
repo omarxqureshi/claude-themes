@@ -35,7 +35,7 @@ import type { Buffer } from 'claude-code/shader'
 // draws once and keeps.
 //
 // Places are in the picture's own units, 1600 by 1000 with y down, so they match
-// `source/rainy-city.ts`.
+// `scene.ts`.
 
 /**
  * `awake` is 1 while things move, 0 to hold them where they are. Held, the app stops drawing.
@@ -113,7 +113,7 @@ const outside = buffer({ scale: 1, once: true }, p => {
 const corner = (vertex: number) => vec2(mod(vertex, 2), floor(vertex / 2))
 
 // Every building with windows, from the back to the front: its edges, its top and its
-// first window. Copied from BUILDINGS in `source/rainy-city.ts`, and the build checks it.
+// first window. Copied from BUILDINGS in `scene.ts`, and the build checks it.
 const BUILDINGS = table([
   [716, 768, 456, 725], [1070, 1100, 505, 1076], [20, 96, 609, 29], [37, 76, 598, 46], [97, 155, 595, 106], [162, 213, 602, 168],
   [217, 261, 631, 224], [227, 249, 623, 236], [275, 331, 626, 283], [346, 403, 614, 355], [417, 458, 586, 427], [471, 554, 620, 479],

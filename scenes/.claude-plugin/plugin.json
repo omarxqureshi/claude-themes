@@ -2,5 +2,6 @@
   "name": "scenes",
   "version": "0.1.0",
   "description": "Themes for the desktop Code tab, switched with /scene",
+  "license": "MIT",
   "types": "./types/index.d.ts"
 }

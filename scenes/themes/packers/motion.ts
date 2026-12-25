@@ -4,7 +4,7 @@ import { clamp, floor, length, max, mod, picture, shader, shapes, size, step, ta
 // under this, which the app draws once and keeps.
 //
 // Places are in the picture's own units, 1600 by 1000 with y down, so they match
-// `source/packers.ts`, which decides where the flakes go. The build stops if the
+// `scene.ts`, which decides where the flakes go. The build stops if the
 // list here is not the one there.
 
 /** Changes a second. The app draws at least 30 times a second, and every other one is the same. */

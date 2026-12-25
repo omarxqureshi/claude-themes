@@ -1,23 +1,19 @@
 // Draws a theme behind a mock of the app window, to preview/<theme>.html.
-// Usage: node preview/make.mjs [theme] [setup number] [output name]
-// The snow of Packers shows at rest. With no setup it draws every layout. Setups past the last one are bare, for
+// Usage: node tools/preview.mjs [theme] [setup number] [output name]
+// Anything a motion file draws shows as it rests. With no setup it draws every layout. Setups past the last one are bare, for
 // contrast. The sidebar's 74% and its blur are the app's own. Sizes are measured from screenshots of the real window, 2026-12-24.
 import './resolve.mjs'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 
 const theme = process.argv[2] ?? 'packers'
-const { scene, colors, strip: look } = JSON.parse(readFileSync(new URL(`../scenes/themes/${theme}.json`, import.meta.url), 'utf8'))
-const { drawField } = await import('../scenes/hooks/football.ts')
-const { BRIDGE_HEIGHT, drawBridge } = await import('../scenes/hooks/bridge.ts')
-/** What each strip looks like partway, how tall its card is, and the colors of the panels around it. */
-const STRIPS = {
-  football: () => ({ svg: drawField({ steps: ['completed', 'completed', 'in_progress', 'pending'], from: 0.25 }), height: 74, card: '#10231a99', bubble: '#0b1b13', message: '#040a07' }),
-  bridge: () => ({
-    svg: drawBridge({ steps: ['Read the schedule loader', 'Skip byes in the record', 'Add a test', 'Run the tests'].map((name, i) => ({ name, status: i < 3 ? 'completed' : 'in_progress' })) }),
-    height: BRIDGE_HEIGHT + 28, card: '#080f1c', bubble: '#1d3350', message: '#080f1c',
-  }),
-}
-const { svg: strip, height: tall, card, bubble: said, message } = STRIPS[look]?.() ?? { ...STRIPS.football(), svg: undefined }
+const { scene, colors } = JSON.parse(readFileSync(new URL(`../scenes/themes/${theme}/theme.json`, import.meta.url), 'utf8'))
+// Its strip, if it has one, halfway through four steps.
+const file = new URL(`../scenes/themes/${theme}/strip.ts`, import.meta.url)
+const look = existsSync(file) ? (await import(file.href)).default : undefined
+const steps = ['Read the schedule loader', 'Skip byes in the record', 'Add a test for a bye week', 'Run the tests']
+const halfway = look?.settle(look.run(look.start, { items: steps.map((content, i) => ({ content, status: i < 2 ? 'completed' : i === 2 ? 'in_progress' : 'pending' })) }))
+const strip = look?.draw(halfway, { isWorking: true, isResting: true })
+const tall = look?.height ?? 0
 // A theme with no scene is its plain window color.
 const gray = shade => colors.inputs.dark[`gray-${shade}`]
 const { tint, opacity } = scene?.glass ?? { tint: gray(900), opacity: 0 }
@@ -45,7 +41,7 @@ const setups = [
   ...layouts.map(one => ({ ...one, isBare: true })),
 ]
 
-const line = 'Sample reply text over the scene, to judge how easily it reads against the field and the stands behind it. '
+const line = 'Sample reply text over the scene, to judge how easily it reads against what is behind it. '
 
 // How solid the veil is, by distance outside the message box's edge. Inside it
 // is as solid as the theme asks.
@@ -73,10 +69,10 @@ function mock({ name, sidebar, panel, text, bubble, box, isBare }) {
 <div style="${at(0, 0, WINDOW.width, WINDOW.height, veil(left, column))}"></div>
 ${isBare ? '</div></section>' : `${sidebar ? `<div style="${at(0, 0, sidebar, WINDOW.height, `background:color-mix(in srgb, ${tint} 74%, transparent);backdrop-filter:blur(56px);border-right:1px solid ${EDGE}`)}"><ul><li>New<li>Search<li>Projects<li>Your library<li>Scheduled</ul></div>` : ''}
 ${text ? `<div class="words" style="${at(left + 22, 49, column - 44, box - tall - 10 - 49)}">${words}</div>` : ''}
-${bubble ? `<div style="${at(left + 145, 201, column - 163, 72, `background:${said};border:1px solid #ffffff33;border-radius:14px;box-sizing:border-box;padding:12px 18px`)}">A longer message of yours, which reaches toward the scoreboard on the right side of the chat.</div>` : ''}
+${bubble ? `<div style="${at(left + 145, 201, column - 163, 72, `background:${gray(850)};border:1px solid #ffffff33;border-radius:14px;box-sizing:border-box;padding:12px 18px`)}">A longer message of yours, which reaches toward the right side of the chat.</div>` : ''}
 <div style="${at(sidebar, 0, chat, 49, 'border-bottom:1px solid #ffffff22')}"></div>
-${strip ? `<div class="strip" style="${at(left, box - tall - 10, column, tall, `background:${card};${look === 'bridge' ? 'border:1px solid #262e3b;box-sizing:border-box' : 'backdrop-filter:blur(12px)'};border-radius:14px;display:grid;place-items:center`)}">${strip}</div>` : ''}
-<div style="${at(left, box, column, 860 - box, `background:${message};border:1px solid #ffffff33;border-radius:14px;box-sizing:border-box`)}"></div>
+${strip ? `<div class="strip" style="${at(left, box - tall - 10, column, tall, `${look.card ? `background:${look.card.fill};border:1px solid ${look.card.edge};box-sizing:border-box` : 'background:#ffffff0d;backdrop-filter:blur(12px)'};border-radius:14px;display:grid;place-items:center`)}">${strip}</div>` : ''}
+<div style="${at(left, box, column, 860 - box, `background:${gray(900)};border:1px solid #ffffff33;border-radius:14px;box-sizing:border-box`)}"></div>
 ${panel ? `<div style="${at(WINDOW.width - panel, 0, panel, WINDOW.height, `background:${colors.inputs.dark['gray-850']};border-left:1px solid ${EDGE}`)}"><p style="padding:16px 20px">Side panel</p></div>` : ''}
 </div></section>`}`
 }
@@ -93,5 +89,6 @@ h2{font:600 22px/56px system-ui;margin:0 0 0 20px;height:56px}
 ul{list-style:none;margin:56px 0 0;padding:0 24px;line-height:34px}
 </style>${shown.map(mock).join('\n')}`
 const output = process.argv[4] ?? theme
-writeFileSync(new URL(`./${output}.html`, import.meta.url), page)
+mkdirSync(new URL('../preview/', import.meta.url), { recursive: true })
+writeFileSync(new URL(`../preview/${output}.html`, import.meta.url), page)
 console.log(`preview/${output}.html`)

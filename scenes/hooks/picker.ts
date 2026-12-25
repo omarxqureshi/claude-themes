@@ -1,7 +1,5 @@
 import type { FsEntry, ThemeColors, ThemeSetArgs } from 'claude-code'
 
-import type { StripLook } from './football'
-
 /** The theme used until one is picked, and the first in the list. */
 export const FIRST = 'packers'
 export const OFF = 'off'
@@ -15,7 +13,7 @@ const RENAMED: Record<string, string> = {
 
 export const currentId = (id: string): string => RENAMED[id] ?? id
 
-/** What a file in `themes/` holds. Only `colors` is required. */
+/** What a theme's `theme.json` holds. Only `colors` is required. */
 export type ThemeFile = {
   colors: ThemeColors
   /** The backdrop: one whole SVG, and how clear the panels over it are. */
@@ -23,18 +21,18 @@ export type ThemeFile = {
     svg: string
     alt: string
     glass: { tint: string; blur: number; opacity: number }
-    /** What moves over a still Svg. Without it, the Svg does its own moving. */
-    motion?: 'rain' | 'snow'
+    /** What moves over it, by its name in `themes/index.tsx`. */
+    motion?: string
   }
-  /** What to draw above the message box. */
-  strip?: StripLook
+  /** What to draw above the message box, by its name there. */
+  strip?: string
 }
 
-/** The themes there are, by file name alone, so a broken file can't break the list. */
+/** The themes there are, by folder name alone, so a broken one can't break the list. */
 export function listThemes(entries: readonly FsEntry[]): string[] {
   const ids = entries
-    .filter(entry => entry.kind === 'file' && /^[a-z0-9-]+\.json$/.test(entry.name))
-    .map(entry => entry.name.slice(0, -'.json'.length))
+    .filter(entry => entry.kind === 'dir' && /^[a-z0-9-]+$/.test(entry.name))
+    .map(entry => entry.name)
     .filter(id => id !== OFF)
     .sort()
 

@@ -1,13 +1,14 @@
 #!/bin/bash
-# Installs this folder as the mod the app loads. It builds and tests first, then
+# Installs scenes/ as the mod the app loads. It builds and tests first, then
 # backs up the installed copy, and only then replaces it.
 set -euo pipefail
 
-SOURCE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SOURCE="$ROOT/scenes"
 INSTALLED="${SCENES_INSTALLED:-$HOME/.claude/skills/scenes}"
-BACKUPS="${SCENES_BACKUPS:-$(dirname "$SOURCE")/backups}"
-# The types folder is the app's own, and this script has no use once installed.
-SKIP=(--exclude=/.claude-plugin/types --exclude=/install.sh --exclude=.DS_Store)
+BACKUPS="${SCENES_BACKUPS:-$ROOT/backups}"
+# The types folder is the app's own, and the pictures are only for GitHub.
+SKIP=(--exclude=/.claude-plugin/types --exclude=picture.jpg --exclude=.DS_Store)
 
 stop() {
   echo "Stopped: $1 The installed mod was not changed." >&2
@@ -25,7 +26,7 @@ CLAUDE="$(find_claude)"
 [ -n "$CLAUDE" ] || stop "could not find the claude command, which runs the tests."
 
 echo "Building and testing..."
-node "$SOURCE/source/build.mjs" || stop "a theme did not build."
+node "$ROOT/tools/build.mjs" || stop "a theme did not build."
 "$CLAUDE" plugin validate "$SOURCE" >/dev/null || stop "the mod is not valid. Run: claude plugin validate \"$SOURCE\""
 "$CLAUDE" plugin test "$SOURCE" >/dev/null || stop "a test failed. Run: claude plugin test \"$SOURCE\""
 

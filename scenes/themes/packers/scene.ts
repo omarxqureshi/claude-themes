@@ -1,12 +1,12 @@
-import { makeColors } from '../hooks/make-colors.js'
+import { makeColors } from '../../hooks/make-colors.js'
 
-// Packers: a snowy night game, seen from the end zone seats (see PLAN.md).
+// Packers: a snowy night game, seen from the end zone seats.
 // Only the three layers of snow move. Everything else is still, which keeps the
 // app from holding the scene still for being too heavy.
 //
 // The app lays a 30% veil over the chat, which fades out across the side gaps.
 // So the gaps can be bright, and everything behind the words has a ceiling:
-// muted text needs 4.5:1. `node preview/contrast.mjs` measures it.
+// muted text needs 4.5:1. `node tools/contrast.mjs packers` measures it.
 
 const WIDTH = 1600
 const HEIGHT = 1000
@@ -521,7 +521,7 @@ const GAPS: readonly Lane[] = [[-90, 474], [1424, WIDTH + 90]]
 /**
  * One depth of snow. The wind carries it `drift` to the right as it falls the
  * height of the picture, in `seconds`. A flake stays in its lane all the way down,
- * so no mask is needed. `hooks/snow.ts` has these numbers too.
+ * so no mask is needed. `motion.ts` has these numbers too.
  */
 type Snow = {
   name: string
@@ -579,10 +579,10 @@ function scatter(layer: Snow): [x: number, y: number][][] {
 
 const SNOWFALL = SNOW.map(layer => ({ ...layer, flakes: scatter(layer) }))
 
-/** Every flake in the order it is drawn. `hooks/snow.ts` holds the same list, and the build checks that it does. */
-export const FLAKES = SNOWFALL.flatMap(({ flakes }) => flakes.flat())
+/** Every flake in the order it is drawn. `motion.ts` holds the same list, and the build checks that it does. */
+const FLAKES = SNOWFALL.flatMap(({ flakes }) => flakes.flat())
 
-// The falling snow is drawn over this picture by `hooks/snow.ts`, so the app can
+// The falling snow is drawn over this picture by `motion.ts`, so the app can
 // draw the stadium once and keep it. With Reduce Motion on nothing is drawn over
 // it, so the flakes show here instead, at rest. An animation in this file would
 // make the app draw all of it again on every frame.
@@ -698,3 +698,6 @@ export default {
   },
   strip: 'football',
 }
+
+/** What `motion.ts` keeps a copy of, as it can't import. The build stops if the two differ. */
+export const MOTION_TABLE = FLAKES

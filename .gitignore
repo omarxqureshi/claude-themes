@@ -1,8 +1,7 @@
-# Copies of the installed mod, made by scenes/install.sh
+# Copies of the installed mod, made by tools/install.sh
 backups/
+# Pages and pictures drawn by the scripts in tools/
+preview/
 # Written by the app when it loads or checks the mod
 scenes/.claude-plugin/types/
 .DS_Store
-# Drawn by preview/make.mjs
-preview/*.html
-preview/*.png

@@ -1,6 +1,6 @@
 // Measures how well text reads over a theme's scene, on every pixel the words
 // can cross, with the app's veil in place and nothing typed.
-// Usage: node preview/contrast.mjs [theme] [layout] [--map]. Layouts: 0 sidebar
+// Usage: node tools/contrast.mjs [theme] [layout] [--map]. Layouts: 0 sidebar
 // open (usual), 1 both bars closed, 2 side panel open, 3 both open.
 // Needs Google Chrome and macOS.
 import { execFileSync } from 'node:child_process'
@@ -22,10 +22,10 @@ const here = fileURLToPath(new URL('.', import.meta.url))
 const temp = mkdtempSync(join(tmpdir(), 'scene-'))
 const run = (command, args) => execFileSync(command, args, { stdio: ['ignore', 'ignore', 'ignore'] })
 
-run('node', [join(here, 'make.mjs'), theme, String(7 + layout), output])
+run('node', [join(here, 'preview.mjs'), theme, String(7 + layout), output])
 run('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [
   '--headless=new', '--disable-gpu', '--hide-scrollbars', `--user-data-dir=${join(temp, 'chrome')}`,
-  '--window-size=1440,960', `--screenshot=${join(temp, 'a.png')}`, `file://${join(here, `${output}.html`)}`,
+  '--window-size=1440,960', `--screenshot=${join(temp, 'a.png')}`, `file://${join(here, `../preview/${output}.html`)}`,
 ])
 run('sips', ['-s', 'format', 'bmp', join(temp, 'a.png'), '--out', join(temp, 'a.bmp')])
 
@@ -41,7 +41,7 @@ const pixel = (x, y) => {
 }
 const linear = value => (value / 255 <= 0.03928 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4)
 const light = ([r, g, b]) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
-const { dark } = JSON.parse(readFileSync(new URL(`../scenes/themes/${theme}.json`, import.meta.url), 'utf8')).colors.inputs
+const { dark } = JSON.parse(readFileSync(new URL(`../scenes/themes/${theme}/theme.json`, import.meta.url), 'utf8')).colors.inputs
 const shade = name => light([1, 3, 5].map(at => parseInt(dark[name].slice(at, at + 2), 16)))
 const TEXT = { main: shade('gray-50'), muted: shade('gray-400') }
 
