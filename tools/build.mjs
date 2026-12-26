@@ -1,6 +1,7 @@
 // Checks each scenes/themes/<name>/scene.ts and writes it to theme.json beside it.
 // One that fails is reported and leaves the others, and its own last good file, alone.
 // Usage: node tools/build.mjs
+import './resolve.mjs'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 
 import { checkColors } from '../scenes/hooks/make-colors.js'

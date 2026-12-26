@@ -112,6 +112,8 @@ scene: {
 | `settle` | The change has played out, so nothing is left to replay |
 | `wait` | Claude started or stopped waiting on you. Leave it out if it doesn't show |
 
+If yours shows each step by name, as Rainy City and Galaxy do, [`named-steps.ts`](../scenes/hooks/named-steps.ts) answers all of these for you, and only the drawing is left.
+
 Then add it to `STRIPS` in [`scenes/themes/index.tsx`](../scenes/themes/index.tsx), and put that name beside `colors` in `scene.ts`, as in `strip: 'football'`. The switcher needs no changes.
 
 ## Adding motion

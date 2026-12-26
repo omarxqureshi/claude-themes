@@ -2,6 +2,7 @@ import type { FsEntry, On, ThemeSetArgs } from 'claude-code'
 import { mock } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 
+import galaxy from '../themes/galaxy/scene'
 import packers from '../themes/packers/scene'
 import rainyCity from '../themes/rainy-city/scene'
 
@@ -34,10 +35,11 @@ export const backdrop = (scene: string) =>
     props: { scene, plugin: 'scenes', glass: false },
   }) as const
 
-// The two themes as built, one plain theme, and three broken ones, each by its folder.
+// The three themes as built, one plain theme, and three broken ones, each by its folder.
 const FILES: Record<string, string> = {
   packers: JSON.stringify(packers),
   'rainy-city': JSON.stringify(rainyCity),
+  galaxy: JSON.stringify(galaxy),
   plain: JSON.stringify({ colors: { ...packers.colors, label: 'Plain' } }),
   'cut-short': '{ "colors": {',
   empty: '{}',
