@@ -75,8 +75,8 @@ const CAMEO_SLOT = { xPct: 94.75, yPct: 81.8, widthPx: 106, heightPx: 116 }
 const ARC = [1516, 838, 78, 74] as const
 /** The sparkles on the arc: how far along it, from the right end at 0 to the left at 1, and how far their points reach. */
 const ARC_SPARKLES = [[0.86, 5], [0.64, 7], [0.4, 5], [0.14, 7]].map(([part = 0, reach = 0]) => [Math.round(ARC[0] + ARC[2] * Math.cos(part * Math.PI)), Math.round(ARC[1] + ARC[3] * Math.sin(part * Math.PI)), reach] as const)
-/** The cameo's small companion, a star on the outer edge of the arc, low on the left: its middle, and its size in points. */
-const COMPANION = { x: 1459, y: 904, sizePx: 24, color: 'peach', turn: -10 } as const
+/** The cameo's small companion, a star inside the right of the arc, just off its outstretched hand: its middle, and its size in points. */
+const COMPANION = { x: 1567, y: 853, sizePx: 24, color: 'peach', turn: -10 } as const
 
 /** How many of the scene's units a point is, in a window of that size. */
 const POINT = 1600 / 1440
