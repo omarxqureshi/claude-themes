@@ -18,8 +18,9 @@ const HEIGHT = 56
 /** The line: how far down it is, where it starts, and how far apart the worlds are. The words are to its right. */
 const LINE = 23
 const START = 22
-const APART = 110
-const END = START + APART * WORLDS.length
+const APART = 117
+/** The last stop is closer to its world than the others, so the words can be too. */
+const END = START + APART * (WORLDS.length - 0.5) + 38.5
 /** How far the star can go from the middle of a gap before the next world is in the way. */
 const ROOM = 16
 /** How bright it stays where something failed, and how bright a world is before its turn. */
@@ -46,7 +47,7 @@ const passed = (part: number) => Math.floor(part * WORLDS.length + 1e-6)
 function starX(part: number): number {
   const count = passed(part)
 
-  return START + count * APART + Math.max(0, part * WORLDS.length - count) * ROOM
+  return count === WORLDS.length ? END : START + count * APART + Math.max(0, part * WORLDS.length - count) * ROOM
 }
 
 /** Whether there is a step in hand, which the star glows for. */
@@ -104,8 +105,8 @@ function draw(now: NamedSteps, { isWorking, isResting }: { isWorking: boolean; i
 
     return [
       `<g class="world ${state}"${state === 'ahead' ? ` opacity="${AHEAD}"` : ''}>`,
-      `<circle cx="${n(middle)}" cy="${LINE}" r="23" fill="url(#stardust-halo${i})"/>${world(i, middle, LINE)}</g>`,
-      state === 'done' ? `<g class="crown${isNew ? ' new' : ''}"><path transform="translate(${n(middle)} 47.6)" d="${CROWN}" fill="#ffd45e" stroke="#a86a12" stroke-width="0.7" stroke-linejoin="round"/></g>` : '',
+      `<circle cx="${n(middle)}" cy="${LINE}" r="26" fill="url(#stardust-halo${i})"/>${world(i, middle, LINE)}</g>`,
+      state === 'done' ? `<g class="crown${isNew ? ' new' : ''}"><path transform="translate(${n(middle)} 48.6)" d="${CROWN}" fill="#ffd45e" stroke="#a86a12" stroke-width="0.7" stroke-linejoin="round"/></g>` : '',
     ].join('')
   }).join('')
   const gems = GEMS.map(([light, dark], i) => {

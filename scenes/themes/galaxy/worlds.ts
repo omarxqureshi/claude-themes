@@ -2,7 +2,7 @@ import { n, stop } from '../../hooks/drawing'
 import { DROP_INS } from './drop-ins'
 
 // The six small worlds on the Galaxy strip, cut from paper like the stars. Each is
-// drawn around 0 0, about 30 across. A file in `assets/planets/` that starts with a
+// drawn around 0 0, about 30 across, and shown a little bigger. A file in `assets/planets/` that starts with a
 // world's number is shown in its place.
 
 const ball = (id: string, light: string, main: string, shade: string) =>
@@ -88,13 +88,17 @@ export const WORLDS: readonly { name: string; glow: string; defs: string; body: 
   },
 ]
 
-/** A world in its place on the strip, 32 across: your own, if there is one. */
+/** How much bigger they are shown than drawn, and how far one then reaches from its middle. */
+const SCALE = 1.18
+export const REACH = 16 * SCALE
+
+/** A world in its place on the strip: your own, if there is one. */
 export function world(i: number, x: number, y: number): string {
   const own = DROP_INS[`planets/${i + 1}`]
 
   return own === undefined
-    ? `<g transform="translate(${n(x)} ${n(y)})">${WORLDS[i]?.body ?? ''}</g>`
-    : `<svg x="${n(x - 16)}" y="${n(y - 16)}" width="32" height="32" viewBox="${own.box}">${own.body}</svg>`
+    ? `<g transform="translate(${n(x)} ${n(y)}) scale(${SCALE})">${WORLDS[i]?.body ?? ''}</g>`
+    : `<svg x="${n(x - REACH)}" y="${n(y - REACH)}" width="${n(REACH * 2)}" height="${n(REACH * 2)}" viewBox="${own.box}">${own.body}</svg>`
 }
 
 export const WORLD_DEFS = WORLDS.map((one, i) => (DROP_INS[`planets/${i + 1}`] === undefined ? one.defs : '')).join('')

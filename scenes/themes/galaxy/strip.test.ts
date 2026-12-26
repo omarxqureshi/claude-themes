@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { backdrop, BAND, BESIDE, engine, motionOf, PLAN, START, TYPED, watch, YOU } from '../../hooks/testing'
+import { REACH } from './worlds'
 import type { NamedSteps } from '../../hooks/named-steps'
 import galaxy, { MOTION_TABLE, SPRITE_SLOTS } from './scene'
 import stardust, { FAIL_MS, FINISH_MS, TRAVEL_MS } from './strip'
@@ -118,7 +119,7 @@ test('it draws clean for any number of steps, and the star only ever moves forwa
         expect(draw(one).length < 30_000).toBe(true)
       }
       const at = starAt(draw(settle(now)))
-      expect(at > last && at <= 682).toBe(true)
+      expect(at > last && at <= 704).toBe(true)
       last = at
     }
   }
@@ -170,17 +171,17 @@ test('each of the six worlds is done with a crown, active, or ahead and still in
 })
 
 test('the line is straight, gold only as far as the star, which never stops on a world', () => {
-  const worlds = [...draw(start).matchAll(/<circle cx="([\d.]+)" cy="23" r="23"/g)].map(one => Number(one[1]))
+  const worlds = [...draw(start).matchAll(/<circle cx="([\d.]+)" cy="23" r="26"/g)].map(one => Number(one[1]))
   expect(worlds.length).toBe(6)
   for (const count of [1, 2, 3, 4, 5, 6, 7, 9, 12, 30]) {
     for (let done = 0; done <= count; done += 1) {
       const items = Array.from({ length: count }, (_, i) => ({ content: 'step', status: i < done ? ('completed' as const) : ('pending' as const) }))
       const source = draw(settle(run(start, { items })))
       const at = starAt(source)
-      expect(source).toMatch(/class="track" d="M22 23H682"/)
+      expect(source).toMatch(/class="track" d="M22 23H704"/)
       expect(/class="behind"[^>]*><path d="M22 23H([\d.]+)"/.exec(source)?.[1]).toBe(done === 0 ? undefined : String(at))
-      // Its own points reach 10, and a world 16.
-      expect(worlds.every(x => Math.abs(x - at) > 26)).toBe(true)
+      // Its own points reach 10.
+      expect(worlds.every(x => Math.abs(x - at) > 10 + REACH)).toBe(true)
     }
   }
 })

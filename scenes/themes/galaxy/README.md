@@ -10,7 +10,7 @@ Deep space at night, with folded paper stars down both sides, a small comet low 
 
 From the back: soft blue and violet washes with a little dust, three blurred stars behind the words, eleven brighter ones beside them, and the comet. Five more stars are under the sidebar, for when it is closed.
 
-The stars' glow breathes slowly, all out of step. Every four seconds a glint crosses one or two of them, and every 8 to 18 seconds a shooting star crosses the sky beside the words. The arc under the comet shimmers. The comet itself holds still.
+The stars' glow breathes slowly, all out of step. Every 2 to 3 seconds a glint crosses one or two of them, some of the dust flickers, and every 3.5 to 7 seconds a shooting star crosses the sky beside the words. The arc under the comet shimmers. The comet itself holds still.
 
 ## The strip
 

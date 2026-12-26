@@ -128,8 +128,9 @@ const ownStars = Object.keys(HUES)
 const dust = (() => {
   const next = random(77)
   const looks = [
-    { count: 52, size: 1.4, color: '#9db4e6', opacity: 0.6 },
-    { count: 26, size: 2.2, color: '#dbe5ff', opacity: 0.65 },
+    { count: 190, size: 1.2, color: '#a9beec', opacity: 0.65 },
+    { count: 70, size: 1.7, color: '#cfdcff', opacity: 0.75 },
+    { count: 26, size: 2.2, color: '#f0f4ff', opacity: 0.85 },
   ]
 
   return looks.map(({ count, size, color, opacity }) => {
@@ -140,10 +141,10 @@ const dust = (() => {
       const y = Math.round(next() * HEIGHT)
       const mark = `M${x} ${y}h0`
       if (x < CHAT.left || x > CHAT.right) beside += mark
-      else behind += mark
+      else if (next() < 0.5) behind += mark
     }
 
-    return `<g stroke="${color}" stroke-width="${size}" stroke-linecap="round"><path d="${beside}" stroke-opacity="${opacity}"/><path d="${behind}" stroke-opacity="${n(opacity * 0.4)}"/></g>`
+    return `<g stroke="${color}" stroke-width="${size}" stroke-linecap="round"><path d="${beside}" stroke-opacity="${opacity}"/><path d="${behind}" stroke-opacity="${n(opacity * 0.3)}"/></g>`
   }).join('')
 })()
 
@@ -180,9 +181,9 @@ const SCENE = [
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDTH} ${HEIGHT}" preserveAspectRatio="xMidYMid slice">`,
   '<defs>',
   `<linearGradient id="space" x1="0" y1="0" x2="0.6" y2="1">${stop(0, '#040610')}${stop(0.55, '#050917')}${stop(1, '#070c1c')}</linearGradient>`,
-  glow('blue', '#2458a8', 0.3),
-  glow('teal', '#2482af', 0.3),
-  glow('purple', '#5834a8', 0.36),
+  glow('blue', '#2a62c0', 0.46),
+  glow('teal', '#2596c0', 0.5),
+  glow('purple', '#6238c0', 0.52),
   glow('ember', '#ff5a4a', 0.75),
   `<radialGradient id="vignette" cx="0.5" cy="0.48" r="0.75">${stop(0.55, '#01030a', 0)}${stop(1, '#01030a', 0.7)}</radialGradient>`,
   `<linearGradient id="hush" x1="0" y1="0" x2="1" y2="0">${stop(0, '#040814', 0)}${stop(0.12, '#040814', 0.62)}${stop(0.88, '#040814', 0.62)}${stop(1, '#040814', 0)}</linearGradient>`,
@@ -194,12 +195,17 @@ const SCENE = [
   ownStars,
   '</defs>',
   `<rect width="${WIDTH}" height="${HEIGHT}" fill="url(#space)"/>`,
-  // Two washes to a side, along the edges, and nothing in the middle.
+  // Along the edges, with small bright ones inside the big ones for depth, and nothing in the middle.
   cloud(1490, 320, 420, 200, -38, 'blue'),
   cloud(1430, 270, 300, 100, -34, 'teal'),
   cloud(1600, 580, 340, 240, -50, 'purple'),
   cloud(320, 760, 380, 220, 28, 'purple'),
   cloud(150, 260, 340, 180, 20, 'blue'),
+  cloud(1570, 190, 210, 80, -44, 'teal'),
+  cloud(1580, 480, 190, 90, -58, 'blue'),
+  cloud(1540, 880, 220, 130, -20, 'purple'),
+  cloud(350, 330, 170, 90, 62, 'teal'),
+  cloud(370, 880, 200, 90, 16, 'blue'),
   `<rect x="400" width="1100" height="${HEIGHT}" fill="url(#hush)"/>`,
   dust,
   `<rect width="${WIDTH}" height="${HEIGHT}" fill="url(#vignette)"/>`,
