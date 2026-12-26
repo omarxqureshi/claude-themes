@@ -5,10 +5,10 @@ import { foldedStar, sparkle } from './star'
 // Galaxy: deep space, with folded paper stars down both sides and a comet low on
 // the right.
 //
-// This is the still picture, which the app draws once and keeps. The few sparkles
-// that brighten are drawn over it by `motion.ts`, from the same list.
+// This is the still picture, which the app draws once and keeps. What
+// twinkles, and the shooting stars, are drawn over it by `motion.ts`, from the same lists.
 //
-// Behind the words there is only dust. `node tools/contrast.mjs galaxy` measures it.
+// Behind the words there is only dust, and a few far stars dim enough to read over. `node tools/contrast.mjs galaxy` measures it.
 
 const WIDTH = 1600
 const HEIGHT = 1000
@@ -27,34 +27,53 @@ const HUES = {
 } as const
 type Hue = keyof typeof HUES
 
-/** Every folded star: where, how big, how far it is turned, and its color. */
-const STARS: readonly (readonly [x: number, y: number, radius: number, turn: number, hue: Hue])[] = [
-  // Left of the words. The big ones keep clear of them with the sidebar closed too.
-  [328, 208, 23, -14, 'yellow'],
-  [436, 318, 17, 18, 'cyan'],
-  [330, 428, 16, -8, 'magenta'],
-  [428, 556, 20, 12, 'violet'],
-  [328, 684, 21, -18, 'peach'],
-  [412, 822, 16, 10, 'emerald'],
-  // Right of them, above and below the comet.
-  [1476, 156, 21, 14, 'magenta'],
-  [1554, 290, 24, -12, 'emerald'],
-  [1468, 412, 16, 16, 'orange'],
-  [1548, 846, 22, 12, 'orange'],
+/** A folded star: where, how big, how far it is turned, and its color. */
+type Star = readonly [x: number, y: number, radius: number, turn: number, hue: Hue]
+
+/** The near stars, the biggest toward the outer edges. `motion.ts` makes each one breathe. */
+const STARS: readonly Star[] = [
+  // Left of the words, then right of them, above and below the comet.
+  [334, 196, 28, -14, 'yellow'],
+  [438, 322, 14, 18, 'cyan'],
+  [350, 448, 17, -8, 'magenta'],
+  [434, 582, 21, 12, 'violet'],
+  [332, 714, 25, -18, 'peach'],
+  [430, 850, 14, 10, 'emerald'],
+  [1466, 148, 16, 14, 'magenta'],
+  [1554, 268, 28, -12, 'emerald'],
+  [1462, 404, 14, 16, 'orange'],
+  [1550, 530, 19, -10, 'cyan'],
+  [1540, 866, 25, 12, 'orange'],
   // Under the sidebar, for when it is closed.
-  [92, 252, 18, 12, 'violet'],
-  [214, 404, 15, -16, 'emerald'],
-  [84, 566, 20, -10, 'cyan'],
-  [218, 742, 17, 14, 'yellow'],
-  [94, 890, 15, -12, 'magenta'],
+  [96, 196, 21, 12, 'violet'],
+  [214, 346, 14, -16, 'emerald'],
+  [80, 520, 26, -10, 'cyan'],
+  [204, 676, 16, 14, 'yellow'],
+  [96, 852, 20, -12, 'magenta'],
 ]
 
-/** Every sparkle: where, how far its points reach, and which of TINTS it is. The build checks that `motion.ts` has the same. */
+/** Far ones, small and dim enough to read over. These hold still. */
+const FAR: readonly Star[] = [
+  [568, 236, 9, 20, 'violet'],
+  [930, 128, 8, -12, 'cyan'],
+  [1312, 268, 9, 10, 'peach'],
+  [1160, 470, 7, -18, 'violet'],
+  [640, 520, 7, 8, 'cyan'],
+  [566, 760, 9, -14, 'orange'],
+  [1310, 716, 9, 16, 'magenta'],
+]
+
+/** Every sparkle: where, how far its points reach, and which of TINTS it is. */
 const SPARKLES = [
   [432, 138, 12, 0], [326, 306, 7, 1], [402, 442, 8, 2], [316, 566, 9, 0], [450, 676, 9, 1], [336, 800, 12, 0],
   [462, 916, 8, 2], [322, 926, 8, 1], [1556, 134, 10, 1], [1444, 262, 9, 0], [1530, 442, 11, 0], [1450, 520, 7, 2],
-  [1580, 548, 7, 1], [1444, 800, 9, 0], [1490, 930, 8, 1], [40, 150, 9, 0], [176, 170, 7, 2], [150, 330, 8, 1],
+  [1446, 610, 7, 1], [1444, 800, 9, 0], [1490, 930, 8, 1], [40, 150, 9, 0], [176, 170, 7, 2], [150, 330, 8, 1],
   [38, 420, 7, 0], [160, 640, 9, 0], [40, 740, 8, 2], [248, 880, 8, 1],
+] as const
+/** Where shooting stars go, from and to. They cross only the sky beside the words, and stay above the comet. */
+const PATHS = [
+  [1590, 72, 1446, 246], [466, 66, 318, 262], [1440, 96, 1578, 372], [306, 268, 456, 420],
+  [1592, 330, 1452, 560], [470, 420, 330, 640], [1438, 270, 1588, 452], [310, 84, 462, 236],
 ] as const
 const TINTS = ['#9fdcff', '#ffe0a0', '#dcb8ff'] as const
 
@@ -64,17 +83,17 @@ const glow = (id: string, color: string, core: number) =>
 const cloud = (x: number, y: number, across: number, down: number, turn: number, fill: string) =>
   `<ellipse rx="${across}" ry="${down}" transform="translate(${x} ${y}) rotate(${turn})" fill="url(#${fill})"/>`
 
-const stars = STARS.map(([x, y, radius, turn, hue]) => {
-  const [, , shade] = HUES[hue]
-  const { outline, shade: folds } = foldedStar(radius)
+const folded = ([x, y, radius, turn, hue]: Star) => {
+  const { outline, shade } = foldedStar(radius)
 
   return [
-    `<circle cx="${x}" cy="${y}" r="${n(radius * 2.5)}" fill="url(#halo-${hue})"/>`,
     `<g transform="translate(${x} ${y}) rotate(${turn})">`,
     `<path d="${outline}" fill="url(#paper-${hue})" stroke="url(#paper-${hue})" stroke-width="${n(radius * 0.2)}" stroke-linejoin="round"/>`,
-    `<path d="${folds}" fill="${shade}" fill-opacity="0.42"/></g>`,
+    `<path d="${shade}" fill="${HUES[hue][2]}" fill-opacity="0.42"/></g>`,
   ].join('')
-}).join('')
+}
+const stars = STARS.map(one => `<circle cx="${one[0]}" cy="${one[1]}" r="${n(one[2] * 2.6)}" fill="url(#halo-${one[4]})"/>${folded(one)}`).join('')
+const far = `<g class="far" opacity="0.26">${FAR.map(folded).join('')}</g>`
 
 /** Far stars: many at the sides, few and faint behind the words. */
 const dust = (() => {
@@ -158,7 +177,6 @@ const SCENE = [
   glow('ember', '#ff5a4a', 0.75),
   `<radialGradient id="vignette" cx="0.5" cy="0.48" r="0.75">${stop(0.55, '#01030a', 0)}${stop(1, '#01030a', 0.7)}</radialGradient>`,
   `<linearGradient id="hush" x1="0" y1="0" x2="1" y2="0">${stop(0, '#040814', 0)}${stop(0.12, '#040814', 0.62)}${stop(0.88, '#040814', 0.62)}${stop(1, '#040814', 0)}</linearGradient>`,
-  `<linearGradient id="streak" gradientUnits="userSpaceOnUse" x1="1448" y1="606" x2="1578" y2="462">${stop(0, '#e6efff', 0.75)}${stop(1, '#8fb4ff', 0)}</linearGradient>`,
   `<linearGradient id="tail" gradientUnits="userSpaceOnUse" x1="1575" y1="680" x2="1440" y2="725">${stop(0, '#ff5a4a', 0.95)}${stop(0.35, '#a55be0', 0.6)}${stop(0.7, '#3f8dff', 0.45)}${stop(1, '#3f8dff', 0)}</linearGradient>`,
   `<radialGradient id="head" cx="0.4" cy="0.36" r="0.7">${stop(0, '#fff4dc')}${stop(0.4, '#ff8a6b')}${stop(1, '#d92f3f')}</radialGradient>`,
   ...Object.entries(HUES).map(([hue, [light, main]]) => glow(`halo-${hue}`, main, 0.5) + `<radialGradient id="paper-${hue}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="24">${stop(0, light)}${stop(1, main)}</radialGradient>`),
@@ -173,7 +191,7 @@ const SCENE = [
   `<rect x="400" width="1100" height="${HEIGHT}" fill="url(#hush)"/>`,
   dust,
   `<rect width="${WIDTH}" height="${HEIGHT}" fill="url(#vignette)"/>`,
-  '<path d="M1448 606L1578 462" stroke="url(#streak)" stroke-width="1.6" stroke-linecap="round"/>',
+  far,
   sparkles,
   stars,
   CAMEO,
@@ -216,5 +234,12 @@ export default {
   strip: 'stardust',
 }
 
-/** What `motion.ts` keeps a copy of, as it can't import. The build stops if the two differ. */
-export const MOTION_TABLE = SPARKLES
+/**
+ * What `motion.ts` keeps a copy of, as it can't import: the sparkles, then the near
+ * stars with the number of their color, then the paths. The build stops if the two differ.
+ */
+export const MOTION_TABLE = [
+  ...SPARKLES,
+  ...STARS.map(([x, y, radius, , hue]) => [x, y, radius, Object.keys(HUES).indexOf(hue)] as const),
+  ...PATHS,
+]

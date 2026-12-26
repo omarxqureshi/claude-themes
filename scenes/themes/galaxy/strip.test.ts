@@ -123,6 +123,61 @@ test('it draws clean for any number of steps, and the star only ever moves forwa
   }
 })
 
+test('the star glows only while Claude works on a step and somebody is looking', () => {
+  const still = { isWorking: false, isResting: false }
+  const working = { isWorking: true, isResting: false }
+  const now = settle(run(start, { items: named(1) }))
+  expect(stardust.draw(now, working)).toMatch(/\.glow\{animation:glow [\d.]+s steps\(8\)/)
+  // Reduce Motion turns it off too.
+  expect(stardust.draw(now, working)).toMatch(/prefers-reduced-motion:reduce\)\{\*\{animation:none!important/)
+  expect(stardust.draw(now, still)).not.toMatch(MOVES)
+  expect(stardust.draw(now, { isWorking: true, isResting: true })).not.toMatch(MOVES)
+  for (const other of [start, settle(run(start, { items: named(3) })), settle(fail(now))]) {
+    expect(stardust.draw(other, working)).not.toMatch(MOVES)
+    expect(stardust.blinks?.(other)).toBe(false)
+  }
+})
+
+test('the glow stops in the app when the window goes behind another', async ($, on) => {
+  engine(on, 'galaxy')
+  await $.session.start(START)
+  await $.tool.call({ tool: PLAN, items: named(0) })
+  const strip = async () => JSON.stringify(await $.ui.render({ ...BAND, props: { ...BAND.props, isWorking: true } }))
+  const beside = await $.ui.mount(BESIDE)
+  expect(await strip()).toMatch(/animation:glow/)
+  await beside.setWindowFocused(false)
+  expect(await strip()).not.toMatch(/animation:glow/)
+  await beside.setWindowFocused(true)
+  expect(await strip()).toMatch(/animation:glow/)
+  await beside.unmount()
+})
+
+test('every step has a sparkle in its own color, lit once it is done, with a tail and dust only behind the star', () => {
+  const six = (done: number) => ({ items: Array.from({ length: 6 }, (_, i) => ({ content: 'step', status: i < done ? ('completed' as const) : ('pending' as const) })) })
+  const colors = (source: string) => new Set([...(/class="ahead"[^>]*>(.*?)<\/g>/.exec(source)?.[1] ?? '').matchAll(/fill="(#\w+)"/g)].map(one => one[1])).size
+  const ready = draw(start)
+  expect(colors(ready)).toBe(6)
+  expect(ready).not.toMatch(/class="tail"|mask="url/)
+  const half = draw(settle(run(start, six(3))))
+  expect(colors(half)).toBe(6)
+  expect(half).toMatch(/class="tail".*class="paper"/)
+  expect(half).toMatch(/mask="url\(#stardust-behind\)".*stardust-halo0/)
+})
+
+test('the words are easy to read on the card, failed or not', () => {
+  const light = (color: string) => {
+    const [r = 0, g = 0, b = 0] = [1, 3, 5].map(at => parseInt(color.slice(at, at + 2), 16) / 255).map(part => (part <= 0.03928 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4))
+
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const now = settle(run(start, { items: named(1) }))
+  for (const source of [draw(start), draw(now), draw(settle(fail(now)))]) {
+    const words = [...source.matchAll(/<text [^>]*fill="(#\w{6})"/g)].map(one => one[1] ?? '')
+    expect(words.length > 0).toBe(true)
+    expect(words.every(color => (light(color) + 0.05) / (light(stardust.card?.fill ?? '#ffffff') + 0.05) > 7)).toBe(true)
+  }
+})
+
 test('the preview plays and gives the real one back', async ($, on) => {
   const { clock } = engine(on, 'galaxy')
   await $.session.start(START)
@@ -140,16 +195,25 @@ test('stars keep their distance, and nothing bright is behind the words or the m
   // The words and the message box together, in the scene's units.
   const [left, right] = [476, 1420]
   const stars = [...galaxy.scene.svg.matchAll(/<circle cx="(\d+)" cy="(\d+)" r="([\d.]+)" fill="url\(#halo/g)].map(one => ({ x: Number(one[1]), y: Number(one[2]), radius: Number(one[3]) / 2.5 }))
-  expect(stars.length).toBe(15)
+  expect(stars.length).toBe(16)
   for (const [i, a] of stars.entries()) {
     expect(a.x + a.radius * 1.1 < left || a.x - a.radius * 1.1 > right).toBe(true)
     for (const b of stars.slice(i + 1)) {
-      expect(Math.hypot(a.x - b.x, a.y - b.y) > 110).toBe(true)
+      expect(Math.hypot(a.x - b.x, a.y - b.y) > 125).toBe(true)
     }
   }
-  for (const [x, , radius] of MOTION_TABLE) {
+  for (const [x, , radius] of MOTION_TABLE.slice(0, 22)) {
     expect(x + radius < left || x - radius > right).toBe(true)
   }
+  // Shooting stars stay on one side of the words, and above the comet.
+  const paths = MOTION_TABLE.slice(-8)
+  for (const [fromX, fromY, toX, toY] of paths) {
+    expect(Math.max(fromX, toX) < left || Math.min(fromX, toX) > right).toBe(true)
+    expect(Math.max(fromY, toY) < 660).toBe(true)
+  }
+  expect(new Set(paths.map(([a, b, c, d]) => Math.round(Math.atan2(d - b, c - a) * 10))).size > 5).toBe(true)
+  // The far stars that are behind the words are all dim.
+  expect(galaxy.scene.svg).toMatch(/<g class="far" opacity="0\.\d+">/)
 
   const cameo = /<g id="galaxy-cameo">(.*?)<\/g>/.exec(galaxy.scene.svg)?.[1] ?? ''
   const places = [...cameo.matchAll(/[MLQ ](\d{3,4}(?:\.\d)?) (\d{3}(?:\.\d)?)/g)].map(one => Number(one[1])).filter(x => x > 1000)

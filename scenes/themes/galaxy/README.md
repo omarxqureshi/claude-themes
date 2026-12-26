@@ -8,13 +8,16 @@ Deep space at night, with folded paper stars down both sides and a small comet l
 
 ## The scene
 
-Fifteen paper stars glow in yellow, cyan, magenta, violet, green, peach and orange, spread out so none are bunched together. Now and then one of 22 small sparkles brightens and fades, only a few at a time. Behind the words there is only faint dust.
+Sixteen paper stars glow in yellow, cyan, magenta, violet, green, peach and orange, the biggest toward the outer edges. Seven more are small, dim and far away behind the words.
+
+The glow of each star breathes slowly, all out of step. Every nine seconds a glint crosses one of them, small sparkles brighten and fade, and every 8 to 18 seconds a shooting star crosses the sky beside the words.
 
 ## The strip
 
 | When | What happens |
 |---|---|
-| A step is done | A gold star travels along a constellation, and the sparkle for that step lights up behind it. The step's name shows on the right |
+| Claude works on a step | The gold star glows a little brighter and back |
+| A step is done | The star travels along a ribbon of stardust with a small tail behind it, and that step's sparkle lights up in its own color. The next step's name shows on the right |
 | Every step is done | One burst of light around the star, and the sparkles outside brighten once |
 | Something fails | The lights dim and a still red ring marks where it stopped, until your next message |
 
@@ -27,5 +30,5 @@ It is the group `<g id="galaxy-cameo">`, drawn by `CAMEO` in `scene.ts`. Put oth
 ## Good to know
 
 - **Power:** not measured yet.
-- **Text:** easy to read everywhere with the sidebar open. With it closed, or the right panel open, two or three stars sit behind the words, as a theme can't tell which layout is open.
+- **Text:** easy to read everywhere with the sidebar open. With it closed, or the right panel open, a few of the bright stars sit behind the words, as a theme can't tell which layout is open.
 - **Motion:** it all stops when the window isn't in front, or after two minutes with nothing happening. It also stops with Reduce Motion on. The app doesn't tell a theme whether the Mac is on battery or in Low Power Mode.

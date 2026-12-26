@@ -1,9 +1,11 @@
-import { abs, buffer, dt, exp, first, floor, max, min, mod, picture, shader, shapes, size, smoothstep, table, values, vec2, vec4 } from 'claude-code/shader'
+import { abs, buffer, cos, dt, exp, first, floor, fract, max, min, mix, mod, picture, PI, shader, shapes, size, smoothstep, table, values, vec2, vec4 } from 'claude-code/shader'
 import type { Buffer } from 'claude-code/shader'
 
-// The few sparkles of Galaxy that brighten and fade, and nothing else. Space, the
+// Everything that moves in Galaxy: sparkles that brighten, stars whose glow breathes,
+// a glint that crosses one of them, and now and then a shooting star. Space, the
 // stars and the comet are the still Svg under this, which the app draws once and keeps.
 //
+// Each is a small box around what it draws, and is hidden while it has nothing to show.
 // Places are in the picture's own units, 1600 by 1000 with y down, so they match `scene.ts`.
 
 /**
@@ -12,11 +14,11 @@ import type { Buffer } from 'claude-code/shader'
  */
 const { awake, lit } = values({ awake: [0, 1], lit: [0, 1] })
 
-/** Changes a second. The app draws at least 30 times a second, and every other one is the same. */
+/** Changes a second, for all but the shooting stars. The app draws at least 30 times a second, and every other one is the same. */
 const MOVES = 15
-/** Every sparkle's wait fits evenly in this many seconds, so starting over doesn't show. */
-const HOUR = 3600
-/** Seconds one takes to brighten and fade. */
+/** Every wait here fits evenly in this many seconds, so starting over doesn't show. */
+const ROUND = 23400
+/** Seconds a sparkle takes to brighten and fade. */
 const FLASH = 2.4
 /** Seconds they all take to, once Claude has finished. */
 const SHOW = 4
@@ -27,62 +29,169 @@ const clock: Buffer = buffer({ size: [1, 1], float: 32, filter: 'nearest' }, () 
   const passed = dt * awake
   const shown = lit > 0.5 || before.y > 0 ? min(before.y + passed, SHOW) : 0
 
-  return vec4(mod(before.x + passed, HOUR), shown >= SHOW && lit < 0.5 ? 0 : shown, 0, 1)
+  return vec4(mod(before.x + passed, ROUND), shown >= SHOW && lit < 0.5 ? 0 : shown, 0, 1)
 })
+const seconds = () => floor(clock.at(vec2(0, 0)).x * MOVES) / MOVES
 
 /** The picture fills the window and is cut off at the sides or the top, as the Svg is. */
 const zoom = () => max(size.x / 1600, size.y / 1000)
 const toTarget = (x: number, y: number) => vec2(((x - 800) * zoom() * 2) / size.x, ((500 - y) * zoom() * 2) / size.y)
+/** A corner of the box each shape is drawn in, -1 to 1 both ways. */
+const across = (vertex: number) => mod(vertex, 2) * 2 - 1
+const down = (vertex: number) => floor(vertex / 2) * 2 - 1
 
-// Where each sparkle is, how far it reaches and its tint. Copied from SPARKLES in
-// `scene.ts`, and the build checks it.
-const SPARKLES = table([
+/** Two thin crossed rays over a small round glow, all gone by the edge of the box. */
+const cross = (x: number, y: number) => {
+  const rays = exp(-26 * abs(y) - 3.4 * abs(x)) + exp(-26 * abs(x) - 3.4 * abs(y))
+  const edge = smoothstep(1, 0.6, abs(x)) * smoothstep(1, 0.6, abs(y))
+
+  return min((rays * 0.8 + exp(-14 * (x * x + y * y)) * 0.5) * edge, 1)
+}
+
+// Copied from MOTION_TABLE in `scene.ts`, and the build checks it. The sparkles: where,
+// how far each reaches, and its tint. The stars: where, how big, and the number of the
+// color. The paths of the shooting stars: from and to.
+const PLACES = table([
   [432, 138, 12, 0], [326, 306, 7, 1], [402, 442, 8, 2], [316, 566, 9, 0], [450, 676, 9, 1], [336, 800, 12, 0],
   [462, 916, 8, 2], [322, 926, 8, 1], [1556, 134, 10, 1], [1444, 262, 9, 0], [1530, 442, 11, 0], [1450, 520, 7, 2],
-  [1580, 548, 7, 1], [1444, 800, 9, 0], [1490, 930, 8, 1], [40, 150, 9, 0], [176, 170, 7, 2], [150, 330, 8, 1],
+  [1446, 610, 7, 1], [1444, 800, 9, 0], [1490, 930, 8, 1], [40, 150, 9, 0], [176, 170, 7, 2], [150, 330, 8, 1],
   [38, 420, 7, 0], [160, 640, 9, 0], [40, 740, 8, 2], [248, 880, 8, 1],
+  [334, 196, 28, 0], [438, 322, 14, 1], [350, 448, 17, 2], [434, 582, 21, 3], [332, 714, 25, 5], [430, 850, 14, 4],
+  [1466, 148, 16, 2], [1554, 268, 28, 4], [1462, 404, 14, 6], [1550, 530, 19, 1], [1540, 866, 25, 6],
+  [96, 196, 21, 3], [214, 346, 14, 4], [80, 520, 26, 1], [204, 676, 16, 0], [96, 852, 20, 2],
+  [1590, 72, 1446, 246], [466, 66, 318, 262], [1440, 96, 1578, 372], [306, 268, 456, 420],
+  [1592, 330, 1452, 560], [470, 420, 330, 640], [1438, 270, 1588, 452], [310, 84, 462, 236],
 ])
-const COUNT = 22
+const SPARKLES = 22
+const STARS = 16
+/** The stars beside the words come first. The rest are under the sidebar. */
+const BESIDE = 11
+const PATHS = 8
 const TINTS = table([[0.72, 0.9, 1], [1, 0.92, 0.72], [0.9, 0.8, 1]])
-/** Seconds from one flash to the next. */
+/** The middle color of each star, in the order of HUES in `scene.ts`. */
+const HUES = table([[1, 0.79, 0.24], [0.24, 0.74, 0.94], [0.94, 0.42, 0.77], [0.6, 0.42, 0.95], [0.25, 0.82, 0.49], [0.97, 0.74, 0.57], [0.98, 0.52, 0.25]])
+/** Seconds from one flash of a sparkle to the next. */
 const WAITS = table([18, 24, 20, 30, 25])
+/** Seconds a star takes to breathe in and out. No two neighbors share one. */
+const BREATHS = table([6.5, 9, 7.8, 12, 10])
+
+const breathe = shapes(
+  { count: 4, instances: STARS, cover: 0.09, draw: 'strip' },
+  (vertex, i) => {
+    const star = PLACES.at(SPARKLES + i)
+    // The three that share a time are a third of a breath apart, so they never all glow together.
+    const turn = seconds() / BREATHS.at(mod(i, 5)) + (i * 4) / 15
+    const reach = star.z * 2.4
+
+    return {
+      at: toTarget(star.x + across(vertex) * reach, star.y + down(vertex) * reach),
+      a: vec4(across(vertex), down(vertex), 0.5 - 0.5 * cos(fract(turn) * 2 * PI), star.w),
+    }
+  },
+  spot => {
+    const from = spot.a.x * spot.a.x + spot.a.y * spot.a.y
+    const alpha = exp(-3.6 * from) * smoothstep(1, 0.55, from) * spot.a.z * 0.42
+    const hue = HUES.at(floor(spot.a.w + 0.5))
+
+    return vec4(mix(hue.x, 1, 0.25) * alpha, mix(hue.y, 1, 0.25) * alpha, mix(hue.z, 1, 0.25) * alpha, alpha)
+  },
+)
 
 const twinkle = shapes(
-  { count: 4, instances: COUNT, cover: 0.02, draw: 'strip' },
+  { count: 4, instances: SPARKLES, cover: 0.02, draw: 'strip' },
   (vertex, i) => {
-    const one = SPARKLES.at(i)
-    const now = clock.at(vec2(0, 0))
-    const wait = WAITS.at(mod(i, 5))
+    const one = PLACES.at(i)
     // Spread out, so only a few are ever bright together.
-    const since = mod(floor(now.x * MOVES) / MOVES + i * 7.3, wait)
+    const since = mod(seconds() + i * 7.3, WAITS.at(mod(i, 5)))
     const alone = smoothstep(0, FLASH * 0.4, since) * smoothstep(FLASH, FLASH * 0.4, since)
-    const late = floor(now.y * MOVES) / MOVES - mod(i * 0.37, 1.4)
+    const late = floor(clock.at(vec2(0, 0)).y * MOVES) / MOVES - mod(i * 0.37, 1.4)
     const together = smoothstep(0, 0.8, late) * smoothstep(2.5, 1, late)
     const bright = max(alone, together)
     const reach = one.z * 2.4
-    const across = mod(vertex, 2) * 2 - 1
-    const down = floor(vertex / 2) * 2 - 1
 
     return {
-      at: toTarget(one.x + across * reach, one.y + down * reach),
-      a: vec4(across, down, bright, one.w),
+      at: toTarget(one.x + across(vertex) * reach, one.y + down(vertex) * reach),
+      a: vec4(across(vertex), down(vertex), bright, one.w),
       hide: bright < 0.01,
     }
   },
   spot => {
-    const x = abs(spot.a.x)
-    const y = abs(spot.a.y)
-    // Two thin crossed rays over a small round glow, all gone by the edge of the box.
-    const rays = exp(-26 * y - 3.4 * x) + exp(-26 * x - 3.4 * y)
-    const round = exp(-14 * (x * x + y * y))
-    const edge = smoothstep(1, 0.6, x) * smoothstep(1, 0.6, y)
-    const alpha = min((rays * 0.8 + round * 0.5) * edge, 1) * spot.a.z
+    const alpha = cross(spot.a.x, spot.a.y) * spot.a.z
     const tint = TINTS.at(floor(spot.a.w + 0.5))
 
-    return vec4(vec4(tint.x, tint.y, tint.z, 1) * alpha)
+    return vec4(tint.x * alpha, tint.y * alpha, tint.z * alpha, alpha)
+  },
+)
+
+/** Seconds from one glint to the next, and how long it takes to cross its star. */
+const GLINT = 9
+const CROSSING = 1.4
+
+// One glint in all, on another star each time.
+const glint = shapes(
+  { count: 4, instances: 1, cover: 0.01, draw: 'strip' },
+  vertex => {
+    const now = seconds()
+    const turn = floor(now / GLINT)
+    const way = (now - turn * GLINT) / CROSSING
+    const star = PLACES.at(SPARKLES + mod(turn * 5 + 2, BESIDE))
+    const reach = star.z * 1.3
+
+    return {
+      at: toTarget(star.x + mix(-0.55, 0.55, way) * star.z + across(vertex) * reach, star.y + mix(-0.4, 0.2, way) * star.z + down(vertex) * reach),
+      a: vec4(across(vertex), down(vertex), smoothstep(0, 0.45, way) * smoothstep(1, 0.55, way), 0),
+      hide: way >= 1,
+    }
+  },
+  spot => {
+    const alpha = cross(spot.a.x, spot.a.y) * spot.a.z
+
+    return vec4(alpha, alpha, alpha * 0.94, alpha)
+  },
+)
+
+/** A shooting star has its own stretch of this many seconds, and sets off up to LATE into it. So they are 8 to 18 apart. */
+const STRETCH = 13
+const LATE = 5
+/** Seconds it takes to cross, and how long its tail grows. */
+const FALL = 0.9
+const TAIL = 118
+
+const shooting = shapes(
+  { count: 4, instances: 1, cover: 0.01, draw: 'strip' },
+  vertex => {
+    // Fast enough that it moves on every drawing, unlike the rest.
+    const now = clock.at(vec2(0, 0)).x
+    const turn = floor(now / STRETCH)
+    const few = mod(turn, 97)
+    const way = (now - turn * STRETCH - 2 - LATE * fract(few * few * 0.618034)) / FALL
+    // Every path is used once before any comes again.
+    const path = PLACES.at(SPARKLES + STARS + mod(turn * 3, PATHS))
+    const long = ((path.z - path.x) * (path.z - path.x) + (path.w - path.y) * (path.w - path.y)) ** 0.5
+    const x = (path.z - path.x) / long
+    const y = (path.w - path.y) / long
+    // The tail never reaches back past where it set off.
+    const tail = min(TAIL, max(way * long, 1))
+    const along = across(vertex) > 0 ? 7 : -tail
+    const aside = down(vertex) * 7
+
+    return {
+      at: toTarget(mix(path.x, path.z, way) + x * along - y * aside, mix(path.y, path.w, way) + y * along + x * aside),
+      a: vec4(along, aside, tail, smoothstep(0, 0.18, way) * smoothstep(1, 0.7, way)),
+      hide: way <= 0 || way >= 1,
+    }
+  },
+  spot => {
+    const { x, y } = spot.a
+    const part = smoothstep(-spot.a.z, 0, x)
+    const line = part * part * smoothstep(1.5, 0, x) * exp((-y * y) / (0.35 + 0.9 * part))
+    const head = exp(-(x * x + y * y) / 5)
+    const alpha = min(line * 0.75 + head, 1) * spot.a.w * 0.9
+
+    return vec4(mix(0.7, 1, part) * alpha, mix(0.84, 1, part) * alpha, alpha, alpha)
   },
 )
 
 const clear = picture(() => vec4(0, 0, 0, 0))
 
-export default shader({ fps: 30, passes: [clock, clear, twinkle] })
+export default shader({ fps: 30, passes: [clock, clear, breathe, twinkle, glint, shooting] })
