@@ -1,31 +1,35 @@
 # Galaxy
 
-Deep space at night, with folded paper stars down both sides and a small comet low on the right.
+Deep space at night, with folded paper stars down both sides, a small comet low on the right, and six paper worlds on a golden line.
 
-![Folded paper stars in seven colors on both sides of a dark sky, a red and blue comet, and a strip above the message box showing a gold star on a constellation](picture.jpg)
+![Folded paper stars in pastel colors on both sides of a dark sky, a small comet over an arc of stardust, and a strip above the message box where a gold star travels past six small worlds](picture.jpg)
 
 **Dark mode only, and for private, local use.**
 
 ## The scene
 
-Sixteen paper stars glow in yellow, cyan, magenta, violet, green, peach and orange, the biggest toward the outer edges. Seven more are small, dim and far away behind the words.
+From the back: soft blue and violet washes with a little dust, three blurred stars behind the words, eleven brighter ones beside them, and the comet. Five more stars are under the sidebar, for when it is closed.
 
-The glow of each star breathes slowly, all out of step. Every nine seconds a glint crosses one of them, small sparkles brighten and fade, and every 8 to 18 seconds a shooting star crosses the sky beside the words.
+The stars' glow breathes slowly, all out of step. Every four seconds a glint crosses one or two of them, and every 8 to 18 seconds a shooting star crosses the sky beside the words. The arc under the comet shimmers. The comet itself holds still.
 
 ## The strip
 
+Ember, Frost, Stripe, Clockwork, Reef and Lantern, whatever the number of steps.
+
 | When | What happens |
 |---|---|
-| Claude works on a step | The gold star glows a little brighter and back |
-| A step is done | The star travels along a ribbon of stardust with a small tail behind it, and that step's sparkle lights up in its own color. The next step's name shows on the right |
-| Every step is done | One burst of light around the star, and the sparkles outside brighten once |
+| Claude works on a step | The gold star glows a little brighter and back, and the gems between the worlds twinkle |
+| A step is done | The star travels on, the line behind it turns gold, and each world it passes gets a crown |
+| Every step is done | All six have crowns, there is one burst of light, and the sparkles outside brighten once |
 | Something fails | The lights dim and a still red ring marks where it stopped, until your next message |
 
-Preview them with `/scene preview`, or just one with `/scene preview working`, `finished` or `failed`.
+The step's own name is in the strip's description for screen readers. Preview it all with `/scene preview`, or just one with `/scene preview working`, `finished` or `failed`.
 
-## Changing the comet
+## Changing it
 
-It is the group `<g id="galaxy-cameo">`, drawn by `CAMEO` in `scene.ts`. Put other shapes there and run `node tools/build.mjs`. Stay between 1430 and 1596 across and 575 and 765 down to keep clear of the words. The build turns down images, so it has to be SVG shapes.
+- **Your own art:** put files in [`assets/`](assets/), which lists the names, and install again.
+- **Moving a star:** change its line in `SPRITE_SLOTS` in `scene.ts`. The build passes it on to `motion.ts`.
+- **Moving the cameo:** change `CAMEO_SLOT` in `scene.ts`, and `ARC` for the stardust under it.
 
 ## Good to know
 

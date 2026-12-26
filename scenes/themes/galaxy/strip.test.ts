@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { backdrop, BAND, BESIDE, engine, motionOf, PLAN, START, TYPED, watch, YOU } from '../../hooks/testing'
 import type { NamedSteps } from '../../hooks/named-steps'
-import galaxy, { MOTION_TABLE } from './scene'
+import galaxy, { MOTION_TABLE, SPRITE_SLOTS } from './scene'
 import stardust, { FAIL_MS, FINISH_MS, TRAVEL_MS } from './strip'
 
 const { answer, fail, run, settle, start } = stardust
@@ -36,17 +36,18 @@ test('Galaxy holds still behind another window and after two idle minutes, but n
   expect(await now()).toBe('moving')
 })
 
-test('the star moves on once for each step, names it, and then has no motion in it', async ($, on) => {
+test('the star moves on once for each step, says which it is, and then has no motion in it', async ($, on) => {
   const { clock } = engine(on, 'galaxy')
   await $.session.start(START)
   const strip = await watch($)
-  expect(await strip.alt()).toBe('Constellation. Ready')
+  expect(await strip.alt()).toBe('0 of 6 worlds passed. Ready')
   expect(await strip.source()).not.toMatch(MOVES)
 
   await $.tool.call({ tool: PLAN, items: named(0) })
-  expect(await strip.source()).toMatch(/Read the loader<.*Step 1 of 3</)
+  expect(await strip.source()).toMatch(/>Ready<.*Step 1 of 3</)
+  expect(await strip.alt()).toMatch(/Read the loader\. Step 1 of 3$/)
   await $.tool.call({ tool: PLAN, advance: true })
-  expect(await strip.source()).toMatch(/Fix &lt;byes&gt; &amp; ties<.*Step 2 of 3</)
+  expect(await strip.source()).toMatch(/Step 2 of 3</)
   expect(await strip.source()).toMatch(/\.star\{animation:travel/)
   // The same list again says nothing new, so it is not started over.
   const during = await strip.source()
@@ -67,7 +68,7 @@ test('a finish bursts once, brightens the sky with it, settles, and starts over 
   expect(await lit()).toBe(0)
   await $.turn.complete({ answer: 'Done.', durationMs: 1, turnId: 'a', isAborted: false, reason: 'answer' })
   expect(await strip.source()).toMatch(/\.burst\{animation/)
-  expect(await strip.source()).toMatch(/All done<.*3 of 3 steps</)
+  expect(await strip.source()).toMatch(/All done<.*Step 3 of 3</)
   expect(await lit()).toBe(1)
   await clock.advance(FINISH_MS + 200)
   expect(await strip.source()).toMatch(/class="burst"/)
@@ -75,7 +76,7 @@ test('a finish bursts once, brightens the sky with it, settles, and starts over 
   expect(await lit()).toBe(0)
 
   await $.turn.start({ text: 'next', turnId: 'b' })
-  expect(await strip.alt()).toBe('Constellation. Ready')
+  expect(await strip.alt()).toBe('0 of 6 worlds passed. Ready')
   await strip.close()
 })
 
@@ -89,7 +90,7 @@ test('a failure dims it and leaves a still red ring until your next message', as
   await $.tool.call({ tool: 'Bash', command: 'exit 1' })
   expect(await strip.source()).toMatch(/\.lights\{animation:dim/)
   await clock.advance(FAIL_MS + 200)
-  expect(await strip.source()).toMatch(/class="failed".*Failed at step 2 of 3/)
+  expect(await strip.source()).toMatch(/class="failed".*>Failed<.*Step 2 of 3/)
   expect(await strip.source()).not.toMatch(MOVES)
   await $.prompt.submit(YOU)
   expect(await strip.source()).toBe(before)
@@ -117,7 +118,7 @@ test('it draws clean for any number of steps, and the star only ever moves forwa
         expect(draw(one).length < 30_000).toBe(true)
       }
       const at = starAt(draw(settle(now)))
-      expect(at > last && at <= 560).toBe(true)
+      expect(at > last && at <= 682).toBe(true)
       last = at
     }
   }
@@ -152,16 +153,36 @@ test('the glow stops in the app when the window goes behind another', async ($, 
   await beside.unmount()
 })
 
-test('every step has a sparkle in its own color, lit once it is done, with a tail and dust only behind the star', () => {
-  const six = (done: number) => ({ items: Array.from({ length: 6 }, (_, i) => ({ content: 'step', status: i < done ? ('completed' as const) : ('pending' as const) })) })
-  const colors = (source: string) => new Set([...(/class="ahead"[^>]*>(.*?)<\/g>/.exec(source)?.[1] ?? '').matchAll(/fill="(#\w+)"/g)].map(one => one[1])).size
-  const ready = draw(start)
-  expect(colors(ready)).toBe(6)
-  expect(ready).not.toMatch(/class="tail"|mask="url/)
-  const half = draw(settle(run(start, six(3))))
-  expect(colors(half)).toBe(6)
-  expect(half).toMatch(/class="tail".*class="paper"/)
-  expect(half).toMatch(/mask="url\(#stardust-behind\)".*stardust-halo0/)
+test('each of the six worlds is done with a crown, active, or ahead and still in color', () => {
+  const six = (done: number) => ({ items: Array.from({ length: 6 }, (_, i) => ({ content: 'step', status: i < done ? ('completed' as const) : i === done ? ('in_progress' as const) : ('pending' as const) })) })
+  const states = (source: string) => [...source.matchAll(/class="world (\w+)"( opacity="([\d.]+)")?/g)].map(one => ({ state: one[1], opacity: Number(one[3] ?? 1) }))
+  const crowns = (source: string) => (source.match(/class="crown/g) ?? []).length
+
+  // Before any steps they are all waiting.
+  expect(states(draw(start)).map(one => one.state)).toEqual(Array(6).fill('ahead'))
+  for (let done = 0; done <= 6; done += 1) {
+    const source = draw(settle(run(start, six(done))))
+    const seen = states(source)
+    expect(seen.map(one => one.state)).toEqual(Array.from({ length: 6 }, (_, i) => (i < done ? 'done' : i === done ? 'active' : 'ahead')))
+    expect(seen.every(one => (one.state === 'ahead' ? one.opacity >= 0.6 && one.opacity <= 0.72 : one.opacity === 1))).toBe(true)
+    expect(crowns(source)).toBe(done)
+  }
+})
+
+test('the line is straight, gold only as far as the star, which never stops on a world', () => {
+  const worlds = [...draw(start).matchAll(/<circle cx="([\d.]+)" cy="23" r="23"/g)].map(one => Number(one[1]))
+  expect(worlds.length).toBe(6)
+  for (const count of [1, 2, 3, 4, 5, 6, 7, 9, 12, 30]) {
+    for (let done = 0; done <= count; done += 1) {
+      const items = Array.from({ length: count }, (_, i) => ({ content: 'step', status: i < done ? ('completed' as const) : ('pending' as const) }))
+      const source = draw(settle(run(start, { items })))
+      const at = starAt(source)
+      expect(source).toMatch(/class="track" d="M22 23H682"/)
+      expect(/class="behind"[^>]*><path d="M22 23H([\d.]+)"/.exec(source)?.[1]).toBe(done === 0 ? undefined : String(at))
+      // Its own points reach 10, and a world 16.
+      expect(worlds.every(x => Math.abs(x - at) > 26)).toBe(true)
+    }
+  }
 })
 
 test('the words are easy to read on the card, failed or not', () => {
@@ -187,7 +208,7 @@ test('the preview plays and gives the real one back', async ($, on) => {
   expect(await strip.alt()).toMatch(/Failed at step 3 of 4/)
   await clock.advance(6_100)
   expect(await strip.source()).toBe(before)
-  expect(JSON.stringify(await $.ui.render(BAND))).toMatch(/"backgroundColor":"#0a1122"/)
+  expect(JSON.stringify(await $.ui.render(BAND))).toMatch(/"backgroundColor":"#0a1022"/)
   await strip.close()
 })
 
@@ -196,27 +217,30 @@ test('stars keep their distance, and nothing bright is behind the words or the m
   const [left, right] = [476, 1420]
   const stars = [...galaxy.scene.svg.matchAll(/<circle cx="(\d+)" cy="(\d+)" r="([\d.]+)" fill="url\(#halo/g)].map(one => ({ x: Number(one[1]), y: Number(one[2]), radius: Number(one[3]) / 2.5 }))
   expect(stars.length).toBe(16)
+  expect(stars.length).toBe(SPRITE_SLOTS.filter(slot => slot.layer === 2).length)
   for (const [i, a] of stars.entries()) {
     expect(a.x + a.radius * 1.1 < left || a.x - a.radius * 1.1 > right).toBe(true)
     for (const b of stars.slice(i + 1)) {
-      expect(Math.hypot(a.x - b.x, a.y - b.y) > 125).toBe(true)
+      expect(Math.hypot(a.x - b.x, a.y - b.y) > 120).toBe(true)
     }
   }
-  for (const [x, , radius] of MOTION_TABLE.slice(0, 22)) {
+  for (const [x, , radius] of MOTION_TABLE.slice(9, 31)) {
     expect(x + radius < left || x - radius > right).toBe(true)
   }
   // Shooting stars stay on one side of the words, and above the comet.
-  const paths = MOTION_TABLE.slice(-8)
+  const paths = MOTION_TABLE.slice(0, 8)
   for (const [fromX, fromY, toX, toY] of paths) {
     expect(Math.max(fromX, toX) < left || Math.min(fromX, toX) > right).toBe(true)
     expect(Math.max(fromY, toY) < 660).toBe(true)
   }
   expect(new Set(paths.map(([a, b, c, d]) => Math.round(Math.atan2(d - b, c - a) * 10))).size > 5).toBe(true)
-  // The far stars that are behind the words are all dim.
-  expect(galaxy.scene.svg).toMatch(/<g class="far" opacity="0\.\d+">/)
+  // The ones behind the words are few, blurred and dim.
+  expect(SPRITE_SLOTS.filter(slot => slot.layer === 1).length).toBe(3)
+  expect(galaxy.scene.svg).toMatch(/<g class="far" opacity="0\.2" filter="url\(#haze\)">/)
 
-  const cameo = /<g id="galaxy-cameo">(.*?)<\/g>/.exec(galaxy.scene.svg)?.[1] ?? ''
-  const places = [...cameo.matchAll(/[MLQ ](\d{3,4}(?:\.\d)?) (\d{3}(?:\.\d)?)/g)].map(one => Number(one[1])).filter(x => x > 1000)
-  expect(places.length > 40).toBe(true)
-  expect(Math.min(...places) > right && Math.max(...places) < 1600).toBe(true)
+  // The cameo and the arc under it, beside the message box.
+  const [, x, , width] = /<svg id="galaxy-cameo" x="([\d.]+)" y="([\d.]+)" width="([\d.]+)"/.exec(galaxy.scene.svg)?.map(Number) ?? []
+  expect((x ?? 0) > right && (x ?? 0) + (width ?? 0) < 1600).toBe(true)
+  const [middle = 0, , reach = 0] = MOTION_TABLE[8] ?? []
+  expect(middle - reach > right && middle + reach < 1600).toBe(true)
 })

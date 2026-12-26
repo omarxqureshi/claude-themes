@@ -5,3 +5,6 @@ preview/
 # Written by the app when it loads or checks the mod
 scenes/.claude-plugin/types/
 .DS_Store
+# Your own art for a theme, which stays on this Mac
+scenes/themes/*/assets/**/*.svg
+scenes/themes/*/assets/**/*.png

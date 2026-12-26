@@ -1,33 +1,33 @@
-import { n, random, safe, stop } from '../../hooks/drawing'
-import { demoAt, followSteps, isFinished, isStopped, partDone, short, sayWords, words } from '../../hooks/named-steps'
+import { n, safe, stop } from '../../hooks/drawing'
+import { demoAt, followSteps, isFinished, isStopped, partDone, sayWords } from '../../hooks/named-steps'
 import type { NamedSteps } from '../../hooks/named-steps'
 import type { Strip } from '../../hooks/strip'
 import { foldedStar, sparkle } from './star'
+import { WORLD_DEFS, WORLDS, world } from './worlds'
 
-// The Galaxy strip: a constellation on a ribbon of nebula, with a sparkle for each
-// step. A gold star travels along it as the steps are finished, and leaves stardust
-// behind.
+// The Galaxy strip: six small paper worlds on a straight golden line. A gold star
+// travels along it as the steps are finished, and each world it passes gets a crown.
 //
 // It moves only while something has just changed, and then a drawing with no motion
 // in it takes over. While Claude works on a step the star also glows a little
-// brighter and back, in a few small changes a second, and stops when nobody is looking.
+// brighter and back and the gems twinkle, in a few small changes a second. That
+// stops when nobody is looking.
 
 const WIDTH = 826
 const HEIGHT = 56
-/** Where the constellation starts and ends. The words are to its right. */
-const START = 26
-const END = 560
-const MIDDLE = 28
-/** How far its corners are above and below the middle. */
-const SWAY = 9
-/** Past this many steps, the sparkles stand for more than one. */
-const MOST = 12
-/** How many show before there are any steps. */
-const NONE = 6
-/** How bright it stays where something failed. */
+/** The line: how far down it is, where it starts, and how far apart the worlds are. The words are to its right. */
+const LINE = 23
+const START = 22
+const APART = 110
+const END = START + APART * WORLDS.length
+/** How far the star can go from the middle of a gap before the next world is in the way. */
+const ROOM = 16
+/** How bright it stays where something failed, and how bright a world is before its turn. */
 const DIM = 0.45
-const CARD = '#0a1122'
-const COLORS = ['#ffd45e', '#5fd0ff', '#ff8ad6', '#b79bff', '#6fe39a', '#ffbe94'] as const
+const AHEAD = 0.68
+const CARD = '#0a1022'
+/** The gems in the gaps, one to each: a light side and a dark one. */
+const GEMS = [['#8cc4ff', '#3f78e0'], ['#ff9a9a', '#d8405a'], ['#92f0ae', '#2fa862'], ['#ffe08a', '#dc9a28'], ['#d4b0ff', '#8a55d8']] as const
 
 /** How long each change moves for, in milliseconds. */
 export const TRAVEL_MS = 1000
@@ -36,64 +36,35 @@ export const FAIL_MS = 700
 
 const follow = followSteps({ step: TRAVEL_MS, finish: FINISH_MS, fail: FAIL_MS })
 
-type Point = readonly [x: number, y: number]
+/** How many worlds are behind this part of the way, from 0 to 1. The little extra is for thirds, which don't add up exactly. */
+const passed = (part: number) => Math.floor(part * WORLDS.length + 1e-6)
 
-/** The corners of the constellation: where it starts, and one for each step. */
-function corners(count: number): Point[] {
-  const parts = count === 0 ? NONE : Math.min(count, MOST)
+/**
+ * Where the star is. However many steps there are, it stops in the gaps and never
+ * on top of a world, and each step still moves it on.
+ */
+function starX(part: number): number {
+  const count = passed(part)
 
-  return Array.from({ length: parts + 1 }, (_, i) => [
-    START + ((END - START) * i) / parts,
-    i === 0 || i === parts ? MIDDLE : MIDDLE + (i % 2 === 0 ? -SWAY : SWAY),
-  ])
+  return START + count * APART + Math.max(0, part * WORLDS.length - count) * ROOM
 }
-
-/** Where a part of the way along is, from 0 to 1. */
-function placeOn(line: readonly Point[], part: number): Point {
-  const at = Math.min(1, Math.max(0, part)) * (line.length - 1)
-  const i = Math.min(Math.floor(at), line.length - 2)
-  const [a, b] = [line[i] ?? [START, MIDDLE], line[i + 1] ?? [END, MIDDLE]]
-
-  return [a[0] + (b[0] - a[0]) * (at - i), a[1] + (b[1] - a[1]) * (at - i)]
-}
-
-/** The ribbon: a soft curve through the same corners. */
-function curveOn(line: readonly Point[]): string {
-  return line
-    .map(([x, y], i) => {
-      const before = line[i - 1]
-      if (before === undefined) return `M${n(x)} ${n(y)}`
-      const middle = n((before[0] + x) / 2)
-
-      return `C${middle} ${n(before[1])} ${middle} ${n(y)} ${n(x)} ${n(y)}`
-    })
-    .join('')
-}
-
-/** Dust along the part already done, in two sizes, thicker toward the star. The same each time. */
-function dustOn(line: readonly Point[], at: number): string {
-  const next = random(23)
-  const some = (count: number, spread: number, lean: number) =>
-    Array.from({ length: Math.round(count * at) }, () => {
-      const [x, y] = placeOn(line, at * next() ** lean)
-
-      return `M${n(x)} ${n(y + (next() + next() - 1) * spread)}h0`
-    }).join('')
-
-  return [
-    `<path d="${some(230, 14, 0.8)}" stroke="#cfdcff" stroke-opacity="0.55" stroke-width="1.1"/>`,
-    `<path d="${some(46, 11, 0.55)}" stroke="#ffe9b0" stroke-opacity="0.85" stroke-width="1.8"/>`,
-  ].join('')
-}
-
-/** One soft band from a few see-through ones, so there is no blur to draw. */
-const band = (d: string, opacity: number) =>
-  [27, 24, 21, 18, 15, 12, 9, 6].map(width => `<path d="${d}" stroke="url(#stardust-nebula)" stroke-opacity="${opacity}" stroke-width="${width}"/>`).join('')
-
-const { outline, shade } = foldedStar(11)
 
 /** Whether there is a step in hand, which the star glows for. */
 const hasStep = (now: NamedSteps) => !isStopped(now) && now.steps.some(step => step.status === 'in_progress')
+
+/** How it is going in a word, and which step that is. The step's own name is in `describe`. */
+function label(now: NamedSteps, isWorking: boolean): [title: string, note: string] {
+  const count = now.steps.length
+  const inHand = now.steps.findIndex(step => step.status === 'in_progress')
+  const next = now.steps.findIndex(step => step.status !== 'completed')
+  const step = (inHand === -1 ? next : inHand) + 1 || count
+  const title = isStopped(now) ? 'Failed' : isFinished(now) ? 'All done' : isWorking ? 'Working' : 'Ready'
+
+  return [title, count === 0 ? '' : `Step ${step} of ${count}`]
+}
+
+const { outline, shade } = foldedStar(9)
+const CROWN = 'M-5.6 3.6L-6 -2.4L-2.8 0.2L0 -4L2.8 0.2L6 -2.4L5.6 3.6Z'
 
 function draw(now: NamedSteps, { isWorking, isResting }: { isWorking: boolean; isResting: boolean }): string {
   const { failedAt } = now
@@ -101,21 +72,18 @@ function draw(now: NamedSteps, { isWorking, isResting }: { isWorking: boolean; i
   const isDim = isStopped(now)
   const isDone = isFinished(now) && !isDim
   const at = partDone(now)
-  const line = corners(now.steps.length)
-  const curve = curveOn(line)
-  const path = `M${line.map(([x, y]) => `${n(x)} ${n(y)}`).join('L')}`
-  const [x, y] = placeOn(line, at)
+  const x = starX(at)
+  const before = starX(now.from)
+  const done = passed(at)
   const isTravelling = isMoving && !isDim && now.from !== at
   const isGlowing = isWorking && !isResting && !isMoving && hasStep(now)
-  const [title, note] = words(now, isWorking)
+  const [title, note] = label(now, isWorking)
 
-  // Every corner on the way, so the star keeps to the line. Backward too, for a new list.
-  const way = Array.from({ length: 9 }, (_, i) => placeOn(line, now.from + ((at - now.from) * i) / 8))
-  const travel = way.map(([a, b], i) => `${n(i * 12.5)}%{transform:translate(${n(a - x)}px,${n(b - y)}px)}`).join('')
-  const reveal = way.map(([a], i) => `${n(i * 12.5)}%{transform:translateX(${n(a - x)}px)}`).join('')
   const style = [
-    isTravelling
-      ? `.star{animation:travel ${TRAVEL_MS}ms linear both}@keyframes travel{${travel}}.behind{animation:reveal ${TRAVEL_MS}ms linear both}@keyframes reveal{${reveal}}`
+    isTravelling ? `.star{animation:travel ${TRAVEL_MS}ms ease-in-out both}@keyframes travel{from{transform:translateX(${n(before - x)}px)}}` : '',
+    // The line grows with the star, from its own left end.
+    isTravelling && at > 0
+      ? `.behind{transform-origin:${START}px 0;animation:grow ${TRAVEL_MS}ms ease-in-out both}@keyframes grow{from{transform:scaleX(${((before - START) / (x - START)).toFixed(3)})}}.new{animation:land ${TRAVEL_MS}ms ease-out both}@keyframes land{0%,55%{opacity:0}}`
       : '',
     isMoving && isDim ? `.lights{animation:dim ${FAIL_MS}ms ease-out both}@keyframes dim{from{opacity:1}}` : '',
     // Past a failure, the lights come back up as the star moves on.
@@ -124,55 +92,63 @@ function draw(now: NamedSteps, { isWorking, isResting }: { isWorking: boolean; i
     isMoving && isDone ? `.burst{animation:burst ${FINISH_MS}ms ease-in-out both}@keyframes burst{0%,34%{opacity:0}52%,64%{opacity:1}}` : '',
     // In steps, so it is drawn again only a few times a second.
     isGlowing
-      ? '.glow{animation:glow 1.6s steps(8) infinite alternate}@keyframes glow{from{opacity:0.6}to{opacity:1}}.paper{animation:paper 1.6s steps(8) infinite alternate}@keyframes paper{to{transform:scale(1.08)}}'
+      ? '.glow{animation:glow 1.6s steps(8) infinite alternate}@keyframes glow{from{opacity:0.55}to{opacity:1}}.paper{animation:paper 1.6s steps(8) infinite alternate}@keyframes paper{to{transform:scale(1.1)}}.gem{animation:gem 1.6s steps(4) infinite alternate}.late{animation-delay:-1.6s}@keyframes gem{to{opacity:0.45}}'
       : '',
   ].join('')
 
-  const nodes = line.slice(1).map(([a, b], i) => ({ x: a, y: b, i: i % COLORS.length }))
-  // A soft halo, the sparkle in its color, and a pale heart.
-  const lit = nodes
-    .map(node => `<circle cx="${n(node.x)}" cy="${n(node.y)}" r="17" fill="url(#stardust-halo${node.i})"/><path d="${sparkle(node.x, node.y, 10.5)}" fill="${COLORS[node.i]}"/><path d="${sparkle(node.x, node.y, 5)}" fill="#fff"/>`)
-    .join('')
-  const ahead = nodes.map(node => `<path d="${sparkle(node.x, node.y, 7.5)}" fill="${COLORS[node.i]}"/>`).join('')
-  // The tail points back the way the star came.
-  const [backX, backY] = placeOn(line, at - 0.04)
-  const lean = at === 0 ? 0 : (Math.atan2(y - backY, x - backX) * 180) / Math.PI
-  const [failX, failY] = placeOn(line, failedAt ?? 0)
+  const worlds = WORLDS.map((one, i) => {
+    const middle = START + (i + 0.5) * APART
+    const state = i < done ? 'done' : i === done && now.steps.length > 0 ? 'active' : 'ahead'
+    // The crown of a world the star is only now passing waits for it.
+    const isNew = isTravelling && i >= passed(now.from)
+
+    return [
+      `<g class="world ${state}"${state === 'ahead' ? ` opacity="${AHEAD}"` : ''}>`,
+      `<circle cx="${n(middle)}" cy="${LINE}" r="23" fill="url(#stardust-halo${i})"/>${world(i, middle, LINE)}</g>`,
+      state === 'done' ? `<g class="crown${isNew ? ' new' : ''}"><path transform="translate(${n(middle)} 47.6)" d="${CROWN}" fill="#ffd45e" stroke="#a86a12" stroke-width="0.7" stroke-linejoin="round"/></g>` : '',
+    ].join('')
+  }).join('')
+  const gems = GEMS.map(([light, dark], i) => {
+    const middle = START + (i + 1) * APART
+
+    // The star takes the place of the one in its gap.
+    return i + 1 === done
+      ? ''
+      : `<g class="gem${i % 2 === 0 ? '' : ' late'}"><path d="M${middle} ${LINE - 4.4}L${middle + 3.4} ${LINE}L${middle} ${LINE + 4.4}L${middle - 3.4} ${LINE}Z" fill="${light}"/><path d="M${middle} ${LINE - 4.4}L${middle + 3.4} ${LINE}L${middle} ${LINE + 4.4}Z" fill="${dark}"/></g>`
+  }).join('')
+  const failX = starX(failedAt ?? 0)
 
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}">`,
     style === '' ? '' : `<style>${style}@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>`,
     '<defs>',
     // Named after the strip, as every theme's ids need to differ.
-    `<linearGradient id="stardust-edge" gradientUnits="userSpaceOnUse" x1="${n(x - 10)}" y1="0" x2="${n(x + 6)}" y2="0">${stop(0, '#fff')}${stop(1, '#fff', 0)}</linearGradient>`,
-    `<mask id="stardust-behind" maskUnits="userSpaceOnUse" x="0" y="0" width="${WIDTH}" height="${HEIGHT}"><rect class="behind" x="${-WIDTH * 2}" width="${WIDTH * 5}" height="${HEIGHT}" fill="url(#stardust-edge)"/></mask>`,
-    `<radialGradient id="stardust-gold">${stop(0, '#ffdc7a', 0.85)}${stop(0.35, '#ffb53c', 0.4)}${stop(0.7, '#ff9340', 0.1)}${stop(1, '#ff9340', 0)}</radialGradient>`,
-    `<linearGradient id="stardust-nebula" gradientUnits="userSpaceOnUse" x1="${START}" y1="0" x2="${END}" y2="0">${stop(0, '#4a7dff')}${stop(0.3, '#8a5cf0')}${stop(0.6, '#e060b8')}${stop(0.85, '#ff9a5c')}${stop(1, '#ffc93c')}</linearGradient>`,
-    `<linearGradient id="stardust-tail" gradientUnits="userSpaceOnUse" x1="-44" y1="0" x2="0" y2="0">${stop(0, '#ffb53c', 0)}${stop(0.6, '#ffc93c', 0.4)}${stop(1, '#fff0c4', 0.9)}</linearGradient>`,
-    ...COLORS.map((color, i) => `<radialGradient id="stardust-halo${i}">${stop(0, color, 0.6)}${stop(0.45, color, 0.18)}${stop(1, color, 0)}</radialGradient>`),
-    `<radialGradient id="stardust-paper" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="12">${stop(0, '#fff6cc')}${stop(1, '#ffc93c')}</radialGradient>`,
+    `<radialGradient id="stardust-gold">${stop(0, '#ffdc7a', 0.9)}${stop(0.35, '#ffb53c', 0.42)}${stop(0.7, '#ff9340', 0.1)}${stop(1, '#ff9340', 0)}</radialGradient>`,
+    `<radialGradient id="stardust-paper" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="10">${stop(0, '#fff6cc')}${stop(1, '#ffc93c')}</radialGradient>`,
+    `<linearGradient id="stardust-tail" gradientUnits="userSpaceOnUse" x1="-24" y1="0" x2="0" y2="0">${stop(0, '#ffc93c', 0)}${stop(1, '#fff0c4', 0.9)}</linearGradient>`,
+    ...WORLDS.map((one, i) => `<radialGradient id="stardust-halo${i}">${stop(0.3, one.glow, 0.34)}${stop(1, one.glow, 0)}</radialGradient>`),
+    WORLD_DEFS,
     '</defs>',
-    // What is still to come: the same ribbon and sparkles, unlit.
-    '<g fill="none" stroke-linecap="round" stroke-linejoin="round">',
-    `${band(curve, 0.022)}<path d="${path}" stroke="#a9bbe6" stroke-opacity="0.34" stroke-width="1.2"/></g>`,
-    `<g class="ahead" opacity="0.42">${ahead}</g>`,
+    `<path class="track" d="M${START} ${LINE}H${END}" stroke="#94afd2" stroke-opacity="0.22" stroke-width="2.4" stroke-linecap="round"/>`,
     `<g class="lights"${isDim ? ` opacity="${DIM}"` : ''}>`,
-    at === 0 && !isTravelling
+    at === 0
       ? ''
-      : `<g mask="url(#stardust-behind)"><g fill="none" stroke-linecap="round" stroke-linejoin="round">${band(curve, 0.085)}${dustOn(line, Math.max(at, now.from))}<path d="${path}" stroke="#eaf0ff" stroke-opacity="0.9" stroke-width="1.3"/></g>${lit}</g>`,
+      : `<g class="behind" stroke="#f5cb5c" stroke-linecap="round">${[[9, 0.1], [5.5, 0.2], [2.2, 1]].map(([width, opacity]) => `<path d="M${START} ${LINE}H${n(x)}" stroke-opacity="${opacity}" stroke-width="${width}"/>`).join('')}</g>`,
+    gems,
+    worlds,
     isDone
-      ? `<g class="burst"><ellipse cx="${n(x)}" cy="${n(y)}" rx="58" ry="26" fill="url(#stardust-gold)"/><path d="${sparkle(x - 26, y - 13, 6)}${sparkle(x + 25, y - 12, 5)}${sparkle(x + 28, y + 13, 6)}${sparkle(x - 24, y + 14, 4)}" fill="#fff0c4"/></g>`
+      ? `<g class="burst"><ellipse cx="${n(x)}" cy="${LINE}" rx="34" ry="22" fill="url(#stardust-gold)"/><path d="${sparkle(x - 15, LINE - 13, 4)}${sparkle(x + 16, LINE - 12, 5)}${sparkle(x + 17, LINE + 13, 4)}${sparkle(x - 14, LINE + 14, 5)}" fill="#fff0c4"/></g>`
       : '',
-    `<g class="star"><g transform="translate(${n(x)} ${n(y)})">`,
-    at === 0 ? '' : `<path class="tail" transform="rotate(${n(lean)})" d="M-44 0Q-14 -2.5 0 -6.5V6.5Q-14 2.5 -44 0Z" fill="url(#stardust-tail)"/>`,
-    `<circle class="glow" r="22" fill="url(#stardust-gold)"${isDim || at === 1 || isGlowing ? '' : ' opacity="0.8"'}/>`,
-    `<g class="paper"><path d="${outline}" fill="url(#stardust-paper)" stroke="url(#stardust-paper)" stroke-width="2.2" stroke-linejoin="round"/><path d="${shade}" fill="#c98512" fill-opacity="0.42"/></g></g></g>`,
+    `<g class="star"><g transform="translate(${n(x)} ${LINE})">`,
+    at === 0 ? '' : `<path class="tail" d="M-24 0Q-10 -1.6 0 -4.5V4.5Q-10 1.6 -24 0Z" fill="url(#stardust-tail)"/><path d="${sparkle(-15, -6, 2.6)}${sparkle(-19, 4.5, 2)}" fill="#ffe9a8"/>`,
+    `<circle class="glow" r="19" fill="url(#stardust-gold)"${isGlowing ? '' : ' opacity="0.85"'}/>`,
+    `<g class="paper"><path d="${outline}" fill="url(#stardust-paper)" stroke="url(#stardust-paper)" stroke-width="2" stroke-linejoin="round"/><path d="${shade}" fill="#c98512" fill-opacity="0.42"/></g></g></g>`,
     '</g>',
     // Where something failed: a red ring, still, until your next message.
-    failedAt === undefined ? '' : `<g class="failed" fill="none" stroke="#ff6b7b"><circle cx="${n(failX)}" cy="${n(failY)}" r="16" stroke-width="2"/><circle cx="${n(failX)}" cy="${n(failY)}" r="18" stroke-opacity="0.25" stroke-width="5"/></g>`,
+    failedAt === undefined ? '' : `<g class="failed" fill="none" stroke="#ff6b7b"><circle cx="${n(failX)}" cy="${LINE}" r="14" stroke-width="2"/><circle cx="${n(failX)}" cy="${LINE}" r="16" stroke-opacity="0.25" stroke-width="5"/></g>`,
     '<g font-family="system-ui,sans-serif" text-anchor="end">',
-    `<text x="${WIDTH - 16}" y="${note === '' ? 32.5 : 26}" fill="#f7f9ff" font-size="13" font-weight="600">${safe(short(title))}</text>`,
-    note === '' ? '' : `<text x="${WIDTH - 16}" y="42" fill="${isDim ? '#ffb0bb' : '#b9c4dd'}" font-size="11">${note}</text>`,
+    `<text x="${WIDTH - 14}" y="${note === '' ? 32.5 : 25}" fill="#f7f9ff" font-size="15" font-weight="600">${safe(title)}</text>`,
+    note === '' ? '' : `<text x="${WIDTH - 14}" y="42" fill="${isDim ? '#ffb0bb' : '#b9c4dd'}" font-size="12">${note}</text>`,
     '</g></svg>',
   ].join('')
 }
@@ -182,8 +158,8 @@ const stardust: Strip<NamedSteps> = {
   // The glow of the star, so that it stops when the window isn't in front.
   blinks: hasStep,
   draw,
-  describe: (now, isWorking) => sayWords('Constellation', now, isWorking),
-  card: { fill: CARD, edge: '#242d42' },
+  describe: (now, isWorking) => sayWords(`${passed(partDone(now))} of ${WORLDS.length} worlds passed`, now, isWorking),
+  card: { fill: CARD, edge: '#2b3b55' },
   height: 84,
   previews: {
     working: {
@@ -191,11 +167,11 @@ const stardust: Strip<NamedSteps> = {
         { state: demoAt(0), ms: 1200 },
         ...[0, 1, 2].map(done => ({ state: follow.run(demoAt(done), { advance: true }), ms: 2200 })),
       ],
-      text: 'Playing four made-up steps, with the star moving along as each one is done.',
+      text: 'Playing four made-up steps, with the star moving along and a crown for each world it passes.',
     },
     finished: {
       shots: [{ state: follow.run(demoAt(3), { advance: true }), ms: 5000 }],
-      text: 'Playing the finish: the star arrives in a burst of light, and the sparkles outside brighten once.',
+      text: 'Playing the finish: the star arrives past the last world in a burst of light, and the sparkles outside brighten once.',
     },
     failed: {
       shots: [{ state: follow.fail(demoAt(2)), ms: 6000 }],
