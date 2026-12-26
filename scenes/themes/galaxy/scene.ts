@@ -69,8 +69,8 @@ export const SPRITE_SLOTS: readonly { id: string; xPct: number; yPct: number; si
   { id: 'far-3', xPct: 68, yPct: 69, sizePx: 30, layer: 1, color: 'white', phaseOffsetSec: 0, turn: 14 },
 ]
 
-/** The cameo's slot: its middle, in percent, and its size in points. 24 from the right and 108 from the bottom of a 1440 by 904 window. */
-const CAMEO_SLOT = { xPct: 95.1, yPct: 82.7, widthPx: 88, heightPx: 96 }
+/** The cameo's slot: its middle, in percent, and its size in points. 20 from the right and 107 from the bottom of a 1440 by 904 window. */
+const CAMEO_SLOT = { xPct: 95.1, yPct: 82.2, widthPx: 99, heightPx: 108 }
 /** The arc of stardust under it: the middle of an ellipse, and how far it reaches across and down. */
 const ARC = [1516, 838, 78, 74] as const
 

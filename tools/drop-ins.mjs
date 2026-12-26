@@ -40,16 +40,13 @@ function fromSvg(text, key) {
   }
 }
 
-function fromPng(bytes) {
-  if (bytes.toString('latin1', 1, 4) !== 'PNG') {
-    throw new Error('it is not a PNG')
-  }
-  const [width, height] = [bytes.readUInt32BE(16), bytes.readUInt32BE(20)]
-
-  return { box: `0 0 ${width} ${height}`, body: `<image href="data:image/png;base64,${bytes.toString('base64')}" width="${width}" height="${height}"/>` }
-}
-
-/** Reads `assets/` and writes `drop-ins.ts`. A planet goes by the number its file starts with. Gives back what it found. */
+/**
+ * Reads `assets/` and writes `drop-ins.ts`. A planet goes by the number its file
+ * starts with. Gives back what it found.
+ *
+ * Only SVGs are used. The app refuses a whole scene that has a picture in it, so a
+ * PNG with no SVG of the same name stops the build. One beside its SVG is left alone.
+ */
 export function writeDropIns(folder) {
   const output = new URL('drop-ins.ts', folder)
   if (!existsSync(output)) {
@@ -57,23 +54,28 @@ export function writeDropIns(folder) {
   }
   const assets = new URL('assets/', folder)
   const found = {}
+  const pictures = {}
   const files = existsSync(assets) ? readdirSync(assets, { recursive: true }).map(String).sort() : []
   for (const file of files) {
     const [, name, kind] = /^(.+)\.(svg|png)$/i.exec(file) ?? []
-    // An SVG wins over a PNG of the same name.
     const key = name?.replace(/^(planets\/\d+).*/, '$1')
-    if (key === undefined || (found[key] && kind.toLowerCase() === 'svg' && found[key].kind === 'svg')) {
+    if (key === undefined || found[key]) {
+      continue
+    }
+    if (kind.toLowerCase() === 'png') {
+      pictures[key] = file
       continue
     }
     const at = new URL(file.split('/').map(encodeURIComponent).join('/'), assets)
     try {
-      const isSvg = kind.toLowerCase() === 'svg'
-      if (isSvg || !found[key]) {
-        found[key] = { file, ...(isSvg ? { kind: 'svg', ...fromSvg(readFileSync(at, 'utf8'), key) } : fromPng(readFileSync(at))) }
-      }
+      found[key] = { file, ...fromSvg(readFileSync(at, 'utf8'), key) }
     } catch (error) {
       throw new Error(`assets/${file} can't be used: ${error.message}`)
     }
+  }
+  const alone = Object.keys(pictures).filter(key => !found[key]).map(key => `assets/${pictures[key]}`)
+  if (alone.length > 0) {
+    throw new Error(`${alone.join(', ')} can't be used without an SVG of the same name, as the app won't show a scene with a PNG in it. Trace it into an SVG, or take it away`)
   }
   const art = Object.fromEntries(Object.entries(found).map(([key, { box, body }]) => [key, { box, body }]))
   writeFileSync(

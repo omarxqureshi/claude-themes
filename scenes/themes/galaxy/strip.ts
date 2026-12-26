@@ -18,11 +18,13 @@ const HEIGHT = 56
 /** The line: how far down it is, where it starts, and how far apart the worlds are. The words are to its right. */
 const LINE = 23
 const START = 22
-const APART = 117
-/** The last stop is closer to its world than the others, so the words can be too. */
-const END = START + APART * (WORLDS.length - 0.5) + 38.5
+const APART = 115
+/** The last stop: far enough past the last world for the star to have a space of its own, and clear of the words. */
+const END = START + APART * (WORLDS.length - 0.5) + 51.5
 /** How far the star can go from the middle of a gap before the next world is in the way. */
 const ROOM = 16
+/** How far the glow behind a world reaches. Any further and the top of the strip would cut it off flat. */
+const HALO = 23
 /** How bright it stays where something failed, and how bright a world is before its turn. */
 const DIM = 0.45
 const AHEAD = 0.68
@@ -105,7 +107,7 @@ function draw(now: NamedSteps, { isWorking, isResting }: { isWorking: boolean; i
 
     return [
       `<g class="world ${state}"${state === 'ahead' ? ` opacity="${AHEAD}"` : ''}>`,
-      `<circle cx="${n(middle)}" cy="${LINE}" r="26" fill="url(#stardust-halo${i})"/>${world(i, middle, LINE)}</g>`,
+      `<circle cx="${n(middle)}" cy="${LINE}" r="${HALO}" fill="url(#stardust-halo${i})"/>${world(i, middle, LINE)}</g>`,
       state === 'done' ? `<g class="crown${isNew ? ' new' : ''}"><path transform="translate(${n(middle)} 48.6)" d="${CROWN}" fill="#ffd45e" stroke="#a86a12" stroke-width="0.7" stroke-linejoin="round"/></g>` : '',
     ].join('')
   }).join('')
@@ -127,7 +129,7 @@ function draw(now: NamedSteps, { isWorking, isResting }: { isWorking: boolean; i
     `<radialGradient id="stardust-gold">${stop(0, '#ffdc7a', 0.9)}${stop(0.35, '#ffb53c', 0.42)}${stop(0.7, '#ff9340', 0.1)}${stop(1, '#ff9340', 0)}</radialGradient>`,
     `<radialGradient id="stardust-paper" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="10">${stop(0, '#fff6cc')}${stop(1, '#ffc93c')}</radialGradient>`,
     `<linearGradient id="stardust-tail" gradientUnits="userSpaceOnUse" x1="-24" y1="0" x2="0" y2="0">${stop(0, '#ffc93c', 0)}${stop(1, '#fff0c4', 0.9)}</linearGradient>`,
-    ...WORLDS.map((one, i) => `<radialGradient id="stardust-halo${i}">${stop(0.3, one.glow, 0.34)}${stop(1, one.glow, 0)}</radialGradient>`),
+    ...WORLDS.map((one, i) => `<radialGradient id="stardust-halo${i}">${stop(0.3, one.glow, 0.32)}${stop(0.62, one.glow, 0.14)}${stop(0.84, one.glow, 0.03)}${stop(1, one.glow, 0)}</radialGradient>`),
     WORLD_DEFS,
     '</defs>',
     `<path class="track" d="M${START} ${LINE}H${END}" stroke="#94afd2" stroke-opacity="0.22" stroke-width="2.4" stroke-linecap="round"/>`,
@@ -138,10 +140,11 @@ function draw(now: NamedSteps, { isWorking, isResting }: { isWorking: boolean; i
     gems,
     worlds,
     isDone
-      ? `<g class="burst"><ellipse cx="${n(x)}" cy="${LINE}" rx="34" ry="22" fill="url(#stardust-gold)"/><path d="${sparkle(x - 15, LINE - 13, 4)}${sparkle(x + 16, LINE - 12, 5)}${sparkle(x + 17, LINE + 13, 4)}${sparkle(x - 14, LINE + 14, 5)}" fill="#fff0c4"/></g>`
+      ? `<g class="burst"><circle cx="${n(x)}" cy="${LINE}" r="22" fill="url(#stardust-gold)"/><path d="${sparkle(x - 9, LINE - 13, 2.6)}${sparkle(x + 11, LINE - 12, 4)}${sparkle(x + 13, LINE + 10, 3)}" fill="#fff0c4"/></g>`
       : '',
     `<g class="star"><g transform="translate(${n(x)} ${LINE})">`,
-    at === 0 ? '' : `<path class="tail" d="M-24 0Q-10 -1.6 0 -4.5V4.5Q-10 1.6 -24 0Z" fill="url(#stardust-tail)"/><path d="${sparkle(-15, -6, 2.6)}${sparkle(-19, 4.5, 2)}" fill="#ffe9a8"/>`,
+    // At the end it has no tail, which would reach back over the last world.
+    at === 0 || isDone ? '' : `<path class="tail" d="M-24 0Q-10 -1.6 0 -4.5V4.5Q-10 1.6 -24 0Z" fill="url(#stardust-tail)"/><path d="${sparkle(-15, -6, 2.6)}${sparkle(-19, 4.5, 2)}" fill="#ffe9a8"/>`,
     `<circle class="glow" r="19" fill="url(#stardust-gold)"${isGlowing ? '' : ' opacity="0.85"'}/>`,
     `<g class="paper"><path d="${outline}" fill="url(#stardust-paper)" stroke="url(#stardust-paper)" stroke-width="2" stroke-linejoin="round"/><path d="${shade}" fill="#c98512" fill-opacity="0.42"/></g></g></g>`,
     '</g>',

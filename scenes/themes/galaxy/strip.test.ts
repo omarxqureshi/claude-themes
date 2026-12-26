@@ -119,7 +119,7 @@ test('it draws clean for any number of steps, and the star only ever moves forwa
         expect(draw(one).length < 30_000).toBe(true)
       }
       const at = starAt(draw(settle(now)))
-      expect(at > last && at <= 704).toBe(true)
+      expect(at > last && at <= 706).toBe(true)
       last = at
     }
   }
@@ -171,19 +171,34 @@ test('each of the six worlds is done with a crown, active, or ahead and still in
 })
 
 test('the line is straight, gold only as far as the star, which never stops on a world', () => {
-  const worlds = [...draw(start).matchAll(/<circle cx="([\d.]+)" cy="23" r="26"/g)].map(one => Number(one[1]))
+  const worlds = [...draw(start).matchAll(/<circle cx="([\d.]+)" cy="23" r="23"/g)].map(one => Number(one[1]))
   expect(worlds.length).toBe(6)
   for (const count of [1, 2, 3, 4, 5, 6, 7, 9, 12, 30]) {
     for (let done = 0; done <= count; done += 1) {
       const items = Array.from({ length: count }, (_, i) => ({ content: 'step', status: i < done ? ('completed' as const) : ('pending' as const) }))
       const source = draw(settle(run(start, { items })))
       const at = starAt(source)
-      expect(source).toMatch(/class="track" d="M22 23H704"/)
+      expect(source).toMatch(/class="track" d="M22 23H706"/)
       expect(/class="behind"[^>]*><path d="M22 23H([\d.]+)"/.exec(source)?.[1]).toBe(done === 0 ? undefined : String(at))
       // Its own points reach 10.
       expect(worlds.every(x => Math.abs(x - at) > 10 + REACH)).toBe(true)
     }
   }
+})
+
+test('at the finish the star and its sparkles stand clear of the last world and the words', () => {
+  const source = draw(settle(run(start, { items: named(4) })))
+  const last = Math.max(...[...source.matchAll(/<circle cx="([\d.]+)" cy="23" r="23"/g)].map(one => Number(one[1])))
+  const at = starAt(source)
+  // The star's points reach 10, with a line 1 wide around them.
+  expect(at - 11 - (last + REACH) > 15).toBe(true)
+  const sparkles = /class="burst">.*?<path d="([^"]+)"/.exec(source)?.[1] ?? ''
+  const across = [...sparkles.matchAll(/(-?[\d.]+) -?[\d.]+/g)].map(one => Number(one[1]))
+  expect(across.length > 0).toBe(true)
+  expect(Math.min(...across) - (last + REACH) > 15).toBe(true)
+  // "Step 30 of 30" starts at about 736.
+  expect(Math.max(...across) < 728).toBe(true)
+  expect(source).not.toMatch(/class="tail"/)
 })
 
 test('the words are easy to read on the card, failed or not', () => {

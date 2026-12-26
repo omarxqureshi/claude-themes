@@ -19,7 +19,7 @@ function problemsWith(name, { colors, scene }) {
     colors === undefined ? 'it has no colors' : checkColors(colors).find(line => line.startsWith("Desktop won't paint")),
     svg.length >= LONGEST_SCENE && `its scene is ${svg.length} characters, and the limit is ${LONGEST_SCENE}`,
     svg.includes('NaN') && 'its scene has a NaN, so a sum in it went wrong',
-    /<image(?! href="data:image\/png;base64,)|<script|https?:\/\/(?!www\.w3\.org\/)/.test(svg) && 'its scene has a picture, a script or a web address in it',
+    /<image|data:|<script|https?:\/\/(?!www\.w3\.org\/)/.test(svg) && 'its scene has a picture, a script or a web address in it',
     scene && !(svg.startsWith('<svg') && scene.alt && scene.glass) && 'its scene needs svg, alt and glass',
   ].filter(Boolean)
 }
