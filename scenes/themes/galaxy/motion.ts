@@ -2,8 +2,8 @@ import { abs, buffer, cos, dt, exp, first, floor, fract, max, min, mix, mod, pic
 import type { Buffer } from 'claude-code/shader'
 
 // Everything that moves in Galaxy: sparkles that brighten, dust that flickers, stars whose glow breathes,
-// a glint that crosses one or two, a shimmer along the arc under the cameo, and now and
-// then a shooting star. Space, the stars and the cameo are the still Svg under this, which the app draws once and keeps.
+// a glint that crosses one or two, a shimmer along the arc under the cameo, shooting
+// stars, and now and then a paper pinwheel. Space, the stars and the cameo are the still Svg under this, which the app draws once and keeps.
 //
 // Each is a small box around what it draws, and is hidden while it has nothing to show.
 // Places are in the picture's own units, 1600 by 1000 with y down, so they match `scene.ts`.
@@ -278,6 +278,82 @@ const shooting = shapes(
   },
 )
 
+// Where the paper pinwheels drift, from and to. They bow out sideways on the way, and
+// stay beside the words, above the cameo.
+const DRIFTS = table([
+  [1462, 84, 1560, 384], [452, 120, 336, 390], [1566, 300, 1464, 600], [332, 330, 440, 640],
+  [1470, 330, 1562, 626], [330, 96, 446, 372], [1564, 90, 1470, 350],
+])
+const ROUTES = 7
+/** The two sides of the paper, a pair for each: tomato, lagoon, plum, moss, apricot and denim, each with a pale back. */
+const PAPERS = table([[0.93, 0.36, 0.3], [0.12, 0.66, 0.68], [0.66, 0.34, 0.72], [0.5, 0.7, 0.3], [0.98, 0.62, 0.36], [0.32, 0.47, 0.86]])
+const PAIRS = 6
+/** A pinwheel has its own stretch of this many seconds, and sets off up to LINGER into it. So they are 9 to 15 apart. */
+const BREEZE = 12
+const LINGER = 3
+/** Seconds it drifts for, how far its blades reach, and how long the thread behind it is. */
+const DRIFT = 4.5
+const BLADE = 6.4
+const THREAD = 38
+
+// Never more than one at a time, so one shape draws them all.
+const pinwheel = shapes(
+  { count: 4, instances: 1, cover: 0.01, draw: 'strip' },
+  vertex => {
+    const now = clock.at(vec2(0, 0)).x
+    const turn = floor(now / BREEZE)
+    const few = mod(turn, 89)
+    const way = (now - turn * BREEZE - 0.5 - LINGER * fract(few * few * 0.618034)) / DRIFT
+    const path = DRIFTS.at(mod(turn * 3, ROUTES))
+    const wide = path.z - path.x
+    const tall = path.w - path.y
+    // It bows to one side and back, and points the way it is going.
+    const bow = (mod(turn, 2) * 2 - 1) * 0.07
+    const x = path.x + wide * way - tall * bow * 4 * way * (1 - way)
+    const y = path.y + tall * way + wide * bow * 4 * way * (1 - way)
+    const goX = wide - tall * bow * 4 * (1 - 2 * way)
+    const goY = tall + wide * bow * 4 * (1 - 2 * way)
+    const long = (goX * goX + goY * goY) ** 0.5
+    const along = across(vertex) > 0 ? BLADE + 5 : -THREAD
+    const aside = down(vertex) * (BLADE + 5)
+    // Two thirds of a turn on the way over.
+    const spin = way * 4.2
+
+    return {
+      at: toTarget(x + (goX * along - goY * aside) / long, y + (goY * along + goX * aside) / long),
+      a: vec4(along, aside, cos(spin), sin(spin)),
+      b: vec4(mod(turn, PAIRS), smoothstep(0, 0.14, way) * smoothstep(1, 0.86, way), 0, 0),
+      hide: way <= 0 || way >= 1,
+    }
+  },
+  spot => {
+    const { x, y } = spot.a
+    const turnedX = x * spot.a.z + y * spot.a.w
+    const turnedY = y * spot.a.z - x * spot.a.w
+    // Four blades, a quarter turn apart, so every point is looked up in the first one.
+    const isWide = turnedX * turnedY > 0
+    const u = isWide ? abs(turnedX) : abs(turnedY)
+    const v = isWide ? abs(turnedY) : abs(turnedX)
+    // A folded triangle, from the middle to a tip and to the corner of the paper.
+    const blade = smoothstep(0, 0.7, v) * smoothstep(-0.2, 0.5, u - v) * smoothstep(-0.2, 0.6, BLADE - u - v * 0.7)
+    // The fold turns up the pale back.
+    const back = smoothstep(-0.25, 0.25, v - u * 0.5)
+    const from = x * x + y * y
+    const pin = smoothstep(1.5, 0.8, from)
+    const glow = exp(-from / 26) * 0.2
+    // Stitches, thinner and fainter further back.
+    const part = smoothstep(-THREAD, -BLADE, x)
+    const stitch = smoothstep(0.32, 0.42, abs(fract(x / 6) - 0.5)) * part * part * smoothstep(-BLADE + 1, -BLADE - 1, x) * exp((-y * y) / (0.2 + 0.5 * part)) * 0.6
+    const paper = PAPERS.at(floor(spot.b.x + 0.5))
+    const solid = max(blade, pin)
+    const pale = max(back * 0.72, pin)
+    const alpha = min(solid + (1 - solid) * (glow + stitch), 1) * spot.b.y
+    const light = max(pale * solid, (1 - solid) * 0.45)
+
+    return vec4(mix(paper.x, 1, light) * alpha, mix(paper.y, 0.97, light) * alpha, mix(paper.z, 0.9, light) * alpha, alpha)
+  },
+)
+
 /** Specks of light along the arc, and how many seconds a wave of brightness takes to pass over them. */
 const SPECKS = 11
 const WAVE = 10
@@ -305,4 +381,4 @@ const shimmer = shapes(
 
 const clear = picture(() => vec4(0, 0, 0, 0))
 
-export default shader({ fps: 30, passes: [clock, clear, flicker, breathe, twinkle, glint, shimmer, shooting] })
+export default shader({ fps: 30, passes: [clock, clear, flicker, breathe, twinkle, glint, shimmer, pinwheel, shooting] })
