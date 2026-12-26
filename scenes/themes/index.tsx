@@ -1,6 +1,7 @@
 import type { ElementTable, RenderElement } from 'claude-code'
 
 import type { Strip } from '../hooks/strip'
+import stardust from './galaxy/strip'
 import football from './packers/strip'
 import bridge from './rainy-city/strip'
 
@@ -8,7 +9,7 @@ import bridge from './rainy-city/strip'
 // a new theme adds its lines here. The names are what a theme's `scene.ts` asks for.
 // A theme of colors and a still picture alone needs nothing here.
 
-export const STRIPS: Record<string, Strip> = { football, bridge }
+export const STRIPS: Record<string, Strip> = { football, bridge, stardust }
 
 /** What moves over a still scene. */
 type Motion = {
@@ -32,6 +33,14 @@ export const MOTIONS: Record<string, Motion> = {
     rests: true,
     draw: ({ Shader, Svg }, still, now) => (
       <Shader module="./rainy-city/motion.ts" values={now}>
+        <Svg {...still} />
+      </Shader>
+    ),
+  },
+  twinkle: {
+    rests: true,
+    draw: ({ Shader, Svg }, still, now) => (
+      <Shader module="./galaxy/motion.ts" values={now}>
         <Svg {...still} />
       </Shader>
     ),

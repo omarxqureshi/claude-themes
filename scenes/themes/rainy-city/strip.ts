@@ -1,6 +1,7 @@
-import { moveSteps, progress } from '../../hooks/strip'
-import type { Play, Strip } from '../../hooks/strip'
-import type { Step } from '../../types'
+import { n, random, safe } from '../../hooks/drawing'
+import { demoAt, followSteps, isFinished, isStopped, partDone, sayWords, short, words } from '../../hooks/named-steps'
+import type { NamedSteps } from '../../hooks/named-steps'
+import type { Strip } from '../../hooks/strip'
 
 // The Rainy City strip: a stone-towered bridge in front of the skyline, over dark
 // water. The bulbs on its cables and the windows behind it come on together, from
@@ -9,17 +10,8 @@ import type { Step } from '../../types'
 // It moves only while something has just changed, and then a drawing with no
 // motion in it takes over. The one thing that goes on is the red bulb.
 
-/**
- * Each step by its own name, how far along it was before the last change, and how
- * far when something failed, both from 0 to 1. `isMoving` is set while a change is
- * still playing.
- */
-export type Bridge = {
-  steps: { name: string; status: Step }[]
-  from: number
-  failedAt?: number
-  isMoving?: boolean
-}
+/** Its steps, by name, and where something failed. */
+export type Bridge = NamedSteps
 
 const WIDTH = 826
 const HEIGHT = 56
@@ -37,84 +29,14 @@ const DIM = 0.45
 /** What the right side fades into, behind the words: the same navy as the card and the message box. */
 const NAVY = '#080f1c'
 
-const START: Bridge = { steps: [], from: 0 }
-
 /** How long each change moves for, in milliseconds. */
 export const SWEEP_MS = 1000
 export const FINISH_MS = 3200
 export const FAIL_MS = 700
 
-const statuses = (bridge: Bridge): Step[] => bridge.steps.map(step => step.status)
-const isFinished = (bridge: Bridge): boolean => progress(statuses(bridge)) === 1
-/** Whether it is still where something failed. Once it gets further the lights come back, and only the bulb stays. */
-const isStopped = (bridge: Bridge): boolean => bridge.failedAt === progress(statuses(bridge))
-
-/** How long the drawing moves for before it can be swapped for a still one. */
-function movesFor(bridge: Bridge): number {
-  return bridge.isMoving !== true ? 0 : isStopped(bridge) ? FAIL_MS : isFinished(bridge) ? FINISH_MS : SWEEP_MS
-}
-
-/** What stays from one change to the next: the red bulb, until your message. */
-const mark = ({ failedAt }: Bridge): Pick<Bridge, 'failedAt'> => (failedAt === undefined ? {} : { failedAt })
-
-/** The bridge with its steps moved on. A list that says nothing new leaves it, and any sweep, alone. */
-function advance(bridge: Bridge, steps: Bridge['steps']): Bridge {
-  if (JSON.stringify(steps) === JSON.stringify(bridge.steps)) {
-    return bridge
-  }
-  const from = progress(statuses(bridge))
-  const at = progress(steps.map(step => step.status))
-
-  return { steps, from, ...mark(bridge), ...(at !== from && { isMoving: true }) }
-}
-
-/** After a call of the app's plan tool, which carries the steps' own names. */
-function run(bridge: Bridge, play: Play): Bridge {
-  const names = play.items ? play.items.map(item => item.content ?? '') : bridge.steps.map(step => step.name)
-
-  return advance(bridge, moveSteps(statuses(bridge), play).map((status, i) => ({ name: names[i] ?? '', status })))
-}
-
-/** The app checks off the step in hand when a turn ends well. */
-function finish(bridge: Bridge): Bridge {
-  return bridge.steps.some(step => step.status === 'in_progress')
-    ? advance(bridge, bridge.steps.map(step => (step.status === 'in_progress' ? { ...step, status: 'completed' } : step)))
-    : bridge
-}
-
-/** Something failed: the lights dim where they are. More failures in the same place add nothing. */
-function fail(bridge: Bridge): Bridge {
-  const at = progress(statuses(bridge))
-
-  return bridge.failedAt !== at ? { steps: bridge.steps, from: at, failedAt: at, isMoving: true } : bridge
-}
-
-/** Your message puts out the red bulb and brings the lights back up. */
-function answer(bridge: Bridge): Bridge {
-  return bridge.failedAt === undefined ? bridge : { steps: bridge.steps, from: progress(statuses(bridge)) }
-}
-
-/** The bridge once a change has played out, with nothing left to replay. */
-function settle(bridge: Bridge): Bridge {
-  return { steps: bridge.steps, from: progress(statuses(bridge)), ...mark(bridge) }
-}
-
-/** A finished list is gone with the next turn. */
-const restart = (bridge: Bridge): Bridge => (isFinished(bridge) ? { ...START, ...mark(bridge) } : bridge)
+const follow = followSteps({ step: SWEEP_MS, finish: FINISH_MS, fail: FAIL_MS })
 
 // The drawing.
-
-const n = (value: number) => String(Math.round(value * 10) / 10)
-
-function random(seed: number): () => number {
-  let state = seed
-
-  return () => {
-    state = (state * 1103515245 + 12345) % 2147483648
-
-    return state / 2147483648
-  }
-}
 
 /** The height of the cable over a place on the bridge. */
 function cable(x: number): number {
@@ -239,40 +161,6 @@ function timeAt(part: number): number {
 
 const stop = (at: number, color: string, opacity = 1) => `<stop offset="${n(at * 100)}%" stop-color="${color}"${opacity === 1 ? '' : ` stop-opacity="${opacity}"`}/>`
 const downward = (id: string, stops: string) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${stops}</linearGradient>`
-const safe = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-/** As much of a step's name as there is room for. */
-const LONGEST = 32
-const short = (name: string) => (name.length <= LONGEST ? name : `${name.slice(0, LONGEST - 1).trimEnd()}…`)
-
-/** The step in hand, or the next one, counted from 1. */
-function current(bridge: Bridge): number {
-  const now = bridge.steps.findIndex(step => step.status === 'in_progress')
-  const next = bridge.steps.findIndex(step => step.status !== 'completed')
-
-  return (now === -1 ? next : now) + 1
-}
-
-/** What the strip says: the step's own name, and how far along it is. */
-function words(bridge: Bridge, isWorking: boolean): [title: string, note: string] {
-  const count = bridge.steps.length
-  const hasFailed = isStopped(bridge)
-  const step = current(bridge)
-
-  if (count === 0) {
-    return bridge.failedAt !== undefined ? ['Something failed', ''] : [isWorking ? 'Working' : 'Ready', '']
-  }
-  if (step === 0) {
-    return hasFailed ? ['Something failed', `${count} of ${count} steps`] : ['All done', `${count} of ${count} steps`]
-  }
-
-  return [bridge.steps[step - 1]?.name || `Step ${step}`, `${hasFailed ? 'Failed at step' : 'Step'} ${step} of ${count}`]
-}
-
-function describe(bridge: Bridge, isWorking: boolean): string {
-  const [title, note] = words(bridge, isWorking)
-
-  return `Bridge at night. ${title}${note === '' ? '' : `. ${note}`}${bridge.failedAt !== undefined && !isStopped(bridge) ? '. Something failed earlier' : ''}`
-}
 
 /**
  * `isResting` holds the red bulb lit without blinking, for when nobody is looking.
@@ -283,7 +171,7 @@ function draw(bridge: Bridge, { isWorking, isResting }: { isWorking: boolean; is
   const isMoving = bridge.isMoving === true
   const isDim = isStopped(bridge)
   const isDone = isFinished(bridge) && !isDim
-  const at = progress(statuses(bridge))
+  const at = partDone(bridge)
   // Dark at the start, and lit past the end when done, soft edge and all.
   const place = (part: number) => (part === 0 ? -EDGE : part === 1 ? WIDTH + EDGE : part * END)
   const front = place(at)
@@ -356,41 +244,28 @@ function draw(bridge: Bridge, { isWorking, isResting }: { isWorking: boolean; is
   ].join('')
 }
 
-const DEMO_STEPS = ['Read the schedule loader', 'Skip byes in the record', 'Add a test for a bye week', 'Run the tests']
-/** The made-up steps with this many done. */
-const demoAt = (done: number): Bridge =>
-  settle(run(START, { items: DEMO_STEPS.map((content, i) => ({ content, status: i < done ? 'completed' : i === done ? 'in_progress' : 'pending' })) }))
-
 const bridge: Strip<Bridge> = {
-  start: START,
-  run,
-  finish,
-  fail,
-  answer,
-  restart,
-  settle,
-  movesFor,
-  isFinishing: now => movesFor(now) === FINISH_MS,
+  ...follow,
   // The red bulb.
   blinks: now => now.failedAt !== undefined,
   draw,
-  describe,
+  describe: (now, isWorking) => sayWords('Bridge at night', now, isWorking),
   card: { fill: NAVY, edge: '#262e3b' },
   height: 84,
   previews: {
     working: {
       shots: [
         { state: demoAt(0), ms: 1200 },
-        ...[0, 1, 2].map(done => ({ state: run(demoAt(done), { advance: true }), ms: 2200 })),
+        ...[0, 1, 2].map(done => ({ state: follow.run(demoAt(done), { advance: true }), ms: 2200 })),
       ],
       text: 'Playing four made-up steps, with the light moving along as each one is done.',
     },
     finished: {
-      shots: [{ state: run(demoAt(3), { advance: true }), ms: 5500 }],
+      shots: [{ state: follow.run(demoAt(3), { advance: true }), ms: 5500 }],
       text: 'Playing the finish: everything lit, the middle tower glows, and windows light up across the city outside, then settle.',
     },
     failed: {
-      shots: [{ state: fail(demoAt(2)), ms: 7500 }],
+      shots: [{ state: follow.fail(demoAt(2)), ms: 7500 }],
       text: 'Showing a failure. This one clears by itself. A real one stays until your next message.',
     },
   },

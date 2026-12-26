@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { MOTIONS, STRIPS } from '../themes'
+import galaxy from '../themes/galaxy/scene'
 import packers from '../themes/packers/scene'
 import rainyCity from '../themes/rainy-city/scene'
 import { checkColors } from './make-colors.js'
@@ -141,7 +142,7 @@ test('a saved theme that broke since leaves the default look, and the others sti
 })
 
 test('every theme is something the app will draw', () => {
-  for (const theme of [packers, rainyCity]) {
+  for (const theme of [packers, rainyCity, galaxy]) {
     expect(checkColors(theme.colors).filter(line => line.startsWith("Desktop won't paint"))).toEqual([])
     expect(theme.scene.svg.length < 55_000).toBe(true)
     expect(theme.scene.svg.includes('NaN')).toBe(false)
@@ -154,13 +155,13 @@ test('every theme is something the app will draw', () => {
 test('typing the command alone asks, marks the current theme and does what is picked', async ($, on) => {
   const { log, asked, answers } = engine(on)
   await $.session.start(START)
-  // Five themes here, so they come two at a time.
+  // Seven themes here, so they come two at a time.
   answers.push(MORE, MORE, 'Plain')
   expect((await $.command.run({ ...TYPED, args: '' })).text).toBe('Plain is on.')
   expect(asked).toEqual([
     ['Packers (current)', 'Cut Short', MORE, 'Off'],
-    ['Empty', 'Plain', MORE, 'Off'],
-    ['Rainy City', 'Refused', MORE, 'Off'],
+    ['Empty', 'Galaxy', MORE, 'Off'],
+    ['Plain', 'Rainy City', MORE, 'Off'],
   ])
   answers.push('Off')
   expect((await $.command.run({ ...TYPED, args: '' })).text).toMatch(/default Claude Code look is back/)
@@ -203,12 +204,16 @@ test('a choice saved under an old name opens Packers', async ($, on) => {
   expect(log).toEqual(['set Packers'])
 })
 
-test('Rainy City and Packers each lay a shader over one still picture', async ($, on) => {
+test('every theme lays a shader over one still picture', async ($, on) => {
   engine(on, 'rainy-city')
   await $.session.start(START)
   const city = await $.ui.render(backdrop('rainy-city'))
   expect(motionOf(city)).toBe('moving')
   expect(rainyCity.scene.svg).not.toMatch(/animation|<animate/)
+
+  await $.command.run({ ...TYPED, args: 'galaxy' })
+  expect(motionOf(await $.ui.render(backdrop('galaxy')))).toBe('moving')
+  expect(galaxy.scene.svg).not.toMatch(/animation|transition|@keyframes|<animate|<set/i)
 
   await $.command.run({ ...TYPED, args: 'packers' })
   const field = await $.ui.render(backdrop('packers'))

@@ -1,3 +1,4 @@
+import { n, random, stop } from '../../hooks/drawing'
 import { makeColors } from '../../hooks/make-colors.js'
 
 // Rainy City: a dark room at night, looking across the water at New York.
@@ -20,22 +21,8 @@ const PANES = [[36, 284], [306, 452], [474, 1425], [1446, 1577]] as const
 /** Where the words are. */
 const CHAT = { left: 474, right: 1425 }
 
-/** The same picture every time, from a seed. */
-function random(seed: number): () => number {
-  let state = seed
-
-  return () => {
-    state = (state * 1103515245 + 12345) % 2147483648
-
-    return state / 2147483648
-  }
-}
-
-const n = (value: number) => String(Math.round(value * 10) / 10)
 const box = (x: number, y: number, width: number, height: number, fill: string, more = '') =>
   `<rect x="${n(x)}" y="${n(y)}" width="${n(width)}" height="${n(height)}" fill="${fill}"${more}/>`
-const stop = (at: number, color: string, opacity = 1) =>
-  `<stop offset="${at}" stop-color="${color}"${opacity === 1 ? '' : ` stop-opacity="${opacity}"`}/>`
 const down = (id: string, from: number, to: number, stops: string) =>
   `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" y1="${from}" x2="0" y2="${to}">${stops}</linearGradient>`
 const across = (id: string, from: number, to: number, stops: string) =>

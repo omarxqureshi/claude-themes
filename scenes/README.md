@@ -19,6 +19,8 @@ Your choice is remembered, and your other open sessions follow it within a few s
 | `themes/index.tsx` | The list of strips and motions. A new theme adds its lines here |
 | `hooks/register.tsx` | The switcher. It names no theme, so adding one doesn't change it |
 | `hooks/strip.ts` | What every strip answers: a step done, a finish, a failure, a wait |
+| `hooks/named-steps.ts` | How a strip that shows each step by name keeps track. Rainy City and Galaxy use it |
+| `hooks/drawing.ts` | Small drawing helpers that themes share |
 | `hooks/picker.ts` | The `/scene` list and reading a theme's file |
 | `hooks/watch.tsx` | Notices when the window leaves the front |
 | `hooks/make-colors.js` | Anthropic's color helper, unchanged |
