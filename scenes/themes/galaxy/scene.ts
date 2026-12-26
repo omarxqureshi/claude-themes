@@ -52,11 +52,11 @@ export const SPRITE_SLOTS: readonly { id: string; xPct: number; yPct: number; si
   { id: 'left-5', xPct: 20.9, yPct: 71.6, sizePx: 38, layer: 2, color: 'white', phaseOffsetSec: 3.6, turn: -18 },
   { id: 'left-6', xPct: 26.8, yPct: 85, sizePx: 28, layer: 2, color: 'green', phaseOffsetSec: 1.5, turn: 10 },
   // Right of them, above the cameo.
-  { id: 'right-1', xPct: 91.7, yPct: 14.8, sizePx: 30, layer: 2, color: 'pink', phaseOffsetSec: 2.9, turn: 14 },
+  { id: 'right-1', xPct: 91.7, yPct: 14.8, sizePx: 30, layer: 2, color: 'peach', phaseOffsetSec: 2.9, turn: 14 },
   { id: 'right-2', xPct: 97, yPct: 27.2, sizePx: 40, layer: 2, color: 'green', phaseOffsetSec: 4.4, turn: -12 },
-  { id: 'right-3', xPct: 91.5, yPct: 40.4, sizePx: 28, layer: 2, color: 'peach', phaseOffsetSec: 4.4, turn: 16 },
-  { id: 'right-4', xPct: 96.9, yPct: 53, sizePx: 34, layer: 2, color: 'cyan', phaseOffsetSec: 6, turn: -10 },
-  { id: 'right-5', xPct: 92.1, yPct: 66.6, sizePx: 36, layer: 2, color: 'peach', phaseOffsetSec: 3, turn: 12 },
+  { id: 'right-3', xPct: 91.5, yPct: 40.4, sizePx: 28, layer: 2, color: 'violet', phaseOffsetSec: 4.4, turn: 16 },
+  { id: 'right-4', xPct: 96.9, yPct: 53, sizePx: 34, layer: 2, color: 'yellow', phaseOffsetSec: 6, turn: -10 },
+  { id: 'right-5', xPct: 92.1, yPct: 66.6, sizePx: 36, layer: 2, color: 'cyan', phaseOffsetSec: 3, turn: 12 },
   // Under the sidebar, for when it is closed.
   { id: 'side-1', xPct: 6, yPct: 19.6, sizePx: 32, layer: 2, color: 'violet', phaseOffsetSec: 4.9, turn: 12 },
   { id: 'side-2', xPct: 13.4, yPct: 34.6, sizePx: 28, layer: 2, color: 'green', phaseOffsetSec: 7, turn: -16 },
@@ -69,10 +69,14 @@ export const SPRITE_SLOTS: readonly { id: string; xPct: number; yPct: number; si
   { id: 'far-3', xPct: 68, yPct: 69, sizePx: 30, layer: 1, color: 'white', phaseOffsetSec: 0, turn: 14 },
 ]
 
-/** The cameo's slot: its middle, in percent, and its size in points. 20 from the right and 107 from the bottom of a 1440 by 904 window. */
-const CAMEO_SLOT = { xPct: 95.1, yPct: 82.2, widthPx: 99, heightPx: 108 }
+/** The cameo's slot: its middle, in percent, and its size in points. Centered over the arc, and 23 from the right of a window 1440 wide. */
+const CAMEO_SLOT = { xPct: 94.75, yPct: 81.8, widthPx: 106, heightPx: 116 }
 /** The arc of stardust under it: the middle of an ellipse, and how far it reaches across and down. */
 const ARC = [1516, 838, 78, 74] as const
+/** The sparkles on the arc: how far along it, from the right end at 0 to the left at 1, and how far their points reach. */
+const ARC_SPARKLES = [[0.86, 5], [0.64, 7], [0.4, 5], [0.14, 7]].map(([part = 0, reach = 0]) => [Math.round(ARC[0] + ARC[2] * Math.cos(part * Math.PI)), Math.round(ARC[1] + ARC[3] * Math.sin(part * Math.PI)), reach] as const)
+/** The cameo's small companion, a star on the outer edge of the arc, low on the left: its middle, and its size in points. */
+const COMPANION = { x: 1459, y: 904, sizePx: 24, color: 'peach', turn: -10 } as const
 
 /** How many of the scene's units a point is, in a window of that size. */
 const POINT = 1600 / 1440
@@ -101,15 +105,19 @@ const cloud = (x: number, y: number, across: number, down: number, turn: number,
 /** A star in its slot: yours, if there is one, or the folded one. */
 const star = (slot: (typeof SPRITE_SLOTS)[number]) => {
   const { x, y, radius } = placed(slot)
-  if (DROP_INS[`stars/${slot.color}`] !== undefined) {
-    return `<use href="#own-${slot.color}" x="${x - radius}" y="${y - radius}" width="${radius * 2}" height="${radius * 2}"/>`
+
+  return starAt(slot.color, x, y, radius, slot.turn)
+}
+function starAt(color: Hue, x: number, y: number, radius: number, turn: number): string {
+  if (DROP_INS[`stars/${color}`] !== undefined) {
+    return `<use href="#own-${color}" x="${x - radius}" y="${y - radius}" width="${radius * 2}" height="${radius * 2}"/>`
   }
   const { outline, shade } = foldedStar(radius * 0.94)
 
   return [
-    `<g transform="translate(${x} ${y}) rotate(${slot.turn})">`,
-    `<path d="${outline}" fill="url(#paper-${slot.color})" stroke="url(#paper-${slot.color})" stroke-width="${n(radius * 0.26)}" stroke-linejoin="round"/>`,
-    `<path d="${shade}" fill="${HUES[slot.color][2]}" fill-opacity="0.36"/></g>`,
+    `<g transform="translate(${x} ${y}) rotate(${turn})">`,
+    `<path d="${outline}" fill="url(#paper-${color})" stroke="url(#paper-${color})" stroke-width="${n(radius * 0.26)}" stroke-linejoin="round"/>`,
+    `<path d="${shade}" fill="${HUES[color][2]}" fill-opacity="0.36"/></g>`,
   ].join('')
 }
 const near = SPRITE_SLOTS.filter(slot => slot.layer === 2)
@@ -169,10 +177,13 @@ const CAMEO = (() => {
   const [x, y, across, down] = ARC
   const at = (part: number) => [x + across * Math.cos(part * Math.PI), y + down * Math.sin(part * Math.PI)] as const
   const [from, to] = [at(0.98), at(0.03)]
+  const small = Math.round((COMPANION.sizePx * POINT) / 2)
 
   return [
     `<path d="M${n(from[0])} ${n(from[1])}A${across} ${down} 0 0 0 ${n(to[0])} ${n(to[1])}" fill="none" stroke="url(#arc)" stroke-opacity="0.35" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="0.1 5.5 3 6"/>`,
-    `<path d="${[0.86, 0.64, 0.4, 0.14].map((part, i) => sparkle(...at(part), i % 2 === 0 ? 5 : 7)).join('')}" fill="#ffeec2" fill-opacity="0.6"/>`,
+    `<path d="${ARC_SPARKLES.map(one => sparkle(...one)).join('')}" fill="#ffeec2" fill-opacity="0.6"/>`,
+    // Before the cameo, so its glow is behind it.
+    `<g id="galaxy-companion"><g transform="translate(${COMPANION.x} ${COMPANION.y})"><circle r="${n(small * 2.9)}" fill="url(#warm)"/></g>${starAt(COMPANION.color, COMPANION.x, COMPANION.y, small, COMPANION.turn)}</g>`,
     `<svg id="galaxy-cameo" x="${n(CAMEO_SLOT.xPct * 16 - width / 2)}" y="${n(CAMEO_SLOT.yPct * 10 - height / 2)}" width="${n(width)}" height="${n(height)}" viewBox="${own?.box ?? '0 0 88 96'}">${own?.body ?? COMET}</svg>`,
   ].join('')
 })()
@@ -185,6 +196,7 @@ const SCENE = [
   glow('teal', '#2596c0', 0.5),
   glow('purple', '#6238c0', 0.52),
   glow('ember', '#ff5a4a', 0.75),
+  glow('warm', '#ffb070', 1),
   `<radialGradient id="vignette" cx="0.5" cy="0.48" r="0.75">${stop(0.55, '#01030a', 0)}${stop(1, '#01030a', 0.7)}</radialGradient>`,
   `<linearGradient id="hush" x1="0" y1="0" x2="1" y2="0">${stop(0, '#040814', 0)}${stop(0.12, '#040814', 0.62)}${stop(0.88, '#040814', 0.62)}${stop(1, '#040814', 0)}</linearGradient>`,
   `<linearGradient id="tail" gradientUnits="userSpaceOnUse" x1="64" y1="24" x2="10" y2="86">${stop(0, '#ff6a52')}${stop(0.4, '#b45be0', 0.75)}${stop(0.75, '#4a92ff', 0.45)}${stop(1, '#4a92ff', 0)}</linearGradient>`,
@@ -254,7 +266,7 @@ export default {
 
 /**
  * What `motion.ts` keeps a copy of, as it can't import: the paths, the arc, the
- * sparkles, then the stars. A star's last number is its color, with the second it
+ * sparkles, the stars, then the sparkles on the arc. A star's last number is its color, with the second it
  * starts on in hundredths after the point. The build fills it in there.
  */
 export const MOTION_TABLE = [
@@ -266,4 +278,5 @@ export const MOTION_TABLE = [
 
     return [x, y, radius, Number((Object.keys(HUES).indexOf(slot.color) + slot.phaseOffsetSec / 100).toFixed(3))] as const
   }),
+  ...ARC_SPARKLES.map(one => [...one, 0]),
 ]

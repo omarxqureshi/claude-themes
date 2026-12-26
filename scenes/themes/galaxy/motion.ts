@@ -2,7 +2,7 @@ import { abs, buffer, cos, dt, exp, first, floor, fract, max, min, mix, mod, pic
 import type { Buffer } from 'claude-code/shader'
 
 // Everything that moves in Galaxy: sparkles that brighten, dust that flickers, stars whose glow breathes,
-// a glint that crosses one or two, a shimmer along the arc under the cameo, shooting
+// a glint that crosses one or two, a shimmer along the arc under the cameo and its sparkles, shooting
 // stars, and now and then a paper pinwheel. Space, the stars and the cameo are the still Svg under this, which the app draws once and keeps.
 //
 // Each is a small box around what it draws, and is hidden while it has nothing to show.
@@ -90,16 +90,20 @@ const PLACES = table([
   [434, 586, 18, 3.027],
   [334, 716, 21, 6.036],
   [429, 850, 16, 4.015],
-  [1467, 148, 17, 2.029],
+  [1467, 148, 17, 5.029],
   [1552, 272, 22, 4.044],
-  [1464, 404, 16, 5.044],
-  [1550, 530, 19, 1.06],
-  [1474, 666, 20, 5.03],
+  [1464, 404, 16, 3.044],
+  [1550, 530, 19, 0.06],
+  [1474, 666, 20, 1.03],
   [96, 196, 18, 3.049],
   [214, 346, 16, 4.07],
   [80, 520, 21, 1.062],
   [202, 676, 16, 0.012],
   [96, 852, 19, 2.007],
+  [1445, 870, 5, 0],
+  [1483, 905, 7, 0],
+  [1540, 908, 5, 0],
+  [1587, 870, 7, 0],
 ])
 const PATHS = 8
 const ARC = PATHS
@@ -107,6 +111,7 @@ const SPARKLES = 22
 const FIRST_SPARKLE = ARC + 1
 const STARS = 16
 const FIRST_STAR = FIRST_SPARKLE + SPARKLES
+const FIRST_ARC_SPARKLE = FIRST_STAR + STARS
 /** The stars beside the words come first. The rest are under the sidebar. */
 const BESIDE = 11
 const TINTS = table([[0.72, 0.9, 1], [1, 0.92, 0.72], [0.9, 0.8, 1]])
@@ -379,6 +384,30 @@ const shimmer = shapes(
   },
 )
 
+/** Seconds each sparkle on the arc takes to brighten and fade. */
+const SLOW = table([5.2, 7.8, 6.5, 6])
+
+// Gentle, as it goes on all the time right beside the cameo.
+const gleam = shapes(
+  { count: 4, instances: 4, cover: 0.01, draw: 'strip' },
+  (vertex, i) => {
+    const one = PLACES.at(FIRST_ARC_SPARKLE + i)
+    const wave = 0.5 - 0.5 * cos(fract(seconds() / SLOW.at(i) + i * 0.29) * 2 * PI)
+    const reach = one.z * 2
+
+    return {
+      at: toTarget(one.x + across(vertex) * reach, one.y + down(vertex) * reach),
+      a: vec4(across(vertex), down(vertex), wave * wave * 0.5, 0),
+      hide: wave < 0.1,
+    }
+  },
+  spot => {
+    const alpha = cross(spot.a.x, spot.a.y) * spot.a.z
+
+    return vec4(alpha, alpha * 0.93, alpha * 0.76, alpha)
+  },
+)
+
 const clear = picture(() => vec4(0, 0, 0, 0))
 
-export default shader({ fps: 30, passes: [clock, clear, flicker, breathe, twinkle, glint, shimmer, pinwheel, shooting] })
+export default shader({ fps: 30, passes: [clock, clear, flicker, breathe, twinkle, glint, shimmer, gleam, pinwheel, shooting] })
