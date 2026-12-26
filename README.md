@@ -18,11 +18,13 @@ A dark room with a desk lamp and a cat, looking out at New York in the rain. A b
 
 [![A desk lamp and a cat at a rainy window over New York at night, with a strip above the message box showing a half-lit bridge](scenes/themes/rainy-city/picture.jpg)](scenes/themes/rainy-city/)
 
-*The pictures show each theme behind a mock of the app.*
-
 ## [Galaxy](scenes/themes/galaxy/)
 
 A deep night sky with folded paper stars, a small comet and now and then a drifting pinwheel. A gold star travels past six small worlds as Claude works, and finishing lights up the last one.
+
+[![Folded paper stars on both sides of a dark sky, with a strip above the message box showing a gold star partway along a line of six small worlds](scenes/themes/galaxy/picture.jpg)](scenes/themes/galaxy/)
+
+*The pictures show each theme behind a mock of the app.*
 
 ## How it's built
 

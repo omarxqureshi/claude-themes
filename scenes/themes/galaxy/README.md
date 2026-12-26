@@ -4,7 +4,7 @@ Deep space at night, with folded paper stars down both sides, a small comet low 
 
 ![Folded paper stars in pastel colors on both sides of a dark sky, a small comet over an arc of stardust, and a strip above the message box where a gold star travels past six small worlds](picture.jpg)
 
-**Dark mode only, and for private, local use.**
+**Dark mode only.**
 
 ## The scene
 
