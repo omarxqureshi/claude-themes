@@ -10,7 +10,7 @@ Deep space at night, with folded paper stars down both sides, a small comet low 
 
 From the back: soft blue and violet washes with a little dust, three blurred stars behind the words, eleven brighter ones beside them, and the comet. Five more stars are under the sidebar, for when it is closed.
 
-The stars' glow breathes slowly, all out of step. Every 2 to 3 seconds a glint crosses one or two of them, some of the dust flickers, and every 3.5 to 7 seconds a shooting star crosses the sky beside the words. Every 9 to 15 seconds a small paper pinwheel drifts by, turning slowly, with a stitched thread behind it. The arc under the comet shimmers, and its four sparkles slowly brighten and fade. The comet itself holds still.
+The stars' glow breathes slowly, all out of step. Every 2 to 3 seconds a glint crosses one or two of them, some of the dust flickers, and every 3 to 6 seconds a shooting star crosses the sky beside the words. Every 7 to 13 seconds a small paper pinwheel drifts by, turning slowly, with a stitched thread behind it. The arc under the comet shimmers, and its four sparkles slowly brighten and fade. The comet itself holds still.
 
 ## The strip
 
@@ -18,6 +18,7 @@ Ember, Frost, Stripe, Clockwork, Reef and Lantern, whatever the number of steps.
 
 | When | What happens |
 |---|---|
+| Nothing is running | An empty, unlit star marks the start of the line. The gold star lights up in it as Claude starts, and it stays there when the star moves on |
 | Claude works on a step | The gold star glows a little brighter and back, and the gems between the worlds twinkle |
 | A step is done | The star travels on, the line behind it turns gold, and each world it passes gets a crown |
 | Every step is done | The star flies into the last world, which grows a little and lights up gold with sparkles around it. All six have crowns, and the sparkles outside brighten once |

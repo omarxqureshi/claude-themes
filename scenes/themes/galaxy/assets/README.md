@@ -4,7 +4,7 @@ Put a file here under one of these names, then run `tools/install.sh` from the t
 
 | File, as `.svg` | Where it shows | Shape |
 |---|---|---|
-| `cameo` | Low on the right, above the message box | 106 by 116 points |
+| `cameo` | Low on the right, above the message box | 109 by 119 points |
 | `stars/yellow`, `stars/cyan`, `stars/pink`, `stars/violet`, `stars/green`, `stars/peach`, `stars/white` | Every star of that color, beside the words and behind them. The peach one is also the cameo's small companion | Square |
 | `planets/1-ember`, `planets/2-frost`, `planets/3-stripe`, `planets/4-clockwork`, `planets/5-reef`, `planets/6-lantern` | The six worlds on the strip. Only the number matters | Square |
 

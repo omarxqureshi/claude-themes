@@ -238,9 +238,9 @@ const glint = shapes(
   },
 )
 
-/** A shooting star has its own stretch of this many seconds, and sets off up to LATE into it. So they are 3.5 to 6.9 apart. */
-const STRETCH = 5.2
-const LATE = 1.7
+/** A shooting star has its own stretch of this many seconds, and sets off up to LATE into it. So they are 3 to 6 apart. */
+const STRETCH = 4.5
+const LATE = 1.5
 /** Seconds it takes to cross, and how long its tail grows. */
 const FALL = 1
 const TAIL = 118
@@ -293,9 +293,9 @@ const ROUTES = 7
 /** The two sides of the paper, a pair for each: tomato, lagoon, plum, moss, apricot and denim, each with a pale back. */
 const PAPERS = table([[0.93, 0.36, 0.3], [0.12, 0.66, 0.68], [0.66, 0.34, 0.72], [0.5, 0.7, 0.3], [0.98, 0.62, 0.36], [0.32, 0.47, 0.86]])
 const PAIRS = 6
-/** A pinwheel has its own stretch of this many seconds, and sets off up to LINGER into it. So they are 9 to 15 apart. */
-const BREEZE = 12
-const LINGER = 3
+/** A pinwheel has its own stretch of this many seconds, and sets off up to LINGER into it. So they are 7.5 to 12.5 apart. */
+const BREEZE = 10
+const LINGER = 2.5
 /** Seconds it drifts for, how far its blades reach, and how long the thread behind it is. */
 const DRIFT = 4.5
 const BLADE = 6.4
