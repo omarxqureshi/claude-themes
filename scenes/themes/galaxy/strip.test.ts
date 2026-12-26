@@ -186,13 +186,32 @@ test('the line is straight, gold only as far as the star, which never stops on a
       const items = Array.from({ length: count }, (_, i) => ({ content: 'step', status: i < done ? ('completed' as const) : ('pending' as const) }))
       const source = draw(settle(run(start, { items })))
       const at = done === count ? 690 : starAt(source)
-      expect(source).toMatch(/class="track" d="M15 28H690"/)
-      expect(/class="behind"[^>]*><path d="M15 28H([\d.]+)"/.exec(source)?.[1]).toBe(done === 0 ? undefined : String(at))
+      expect(source).toMatch(/class="track" d="M24 28H690"/)
+      expect(/class="behind"[^>]*><path d="M24 28H([\d.]+)"/.exec(source)?.[1]).toBe(done === 0 ? undefined : String(at))
       if (done === count) {
         continue
       }
       // Its own points reach 10.
       expect(worlds.every(x => Math.abs(x - at) > 10 + REACH)).toBe(true)
+    }
+  }
+})
+
+test('the start of the line is an unlit socket, which the star lights up as Claude starts', () => {
+  const working = { isWorking: true, isResting: false }
+  // Nothing to do: only the socket.
+  expect(draw(start)).toMatch(/class="socket"/)
+  expect(draw(start)).not.toMatch(/class="star"/)
+  // Lit as soon as Claude starts, before there are any steps, and while the first one waits.
+  for (const source of [stardust.draw(start, working), draw(run(start, { items: named(0) }))]) {
+    expect(starAt(source)).toBe(24)
+  }
+  // It stays behind, the same, however far the star has gone.
+  const socket = (source: string) => /<path class="socket"[^>]*>/.exec(source)?.[0]
+  for (const done of [1, 2, 3]) {
+    const now = run(start, { items: named(done) })
+    for (const one of [now, settle(now), fail(now)]) {
+      expect(socket(draw(one))).toBe(socket(draw(start)))
     }
   }
 })
@@ -230,12 +249,16 @@ test('the line, the worlds and the words share one middle, with even margins', (
   // Capitals are about 0.71 of their size tall, so this is the middle of the two lines of words.
   const [title, note] = [...source.matchAll(/<text x="(\d+)" y="([\d.]+)"[^>]*font-size="(\d+)"/g)].map(one => ({ x: Number(one[1]), y: Number(one[2]), size: Number(one[3]) }))
   expect(Math.abs(((title?.y ?? 0) - (title?.size ?? 0) * 0.71 + (note?.y ?? 0)) / 2 - line) < 1).toBe(true)
-  // The line's round end reaches 1 further out.
-  expect(from - 1).toBe(width - (title?.x ?? 0))
+  // The socket is on the start of the line, and as far in as the words are. Its outline reaches 0.7 further out.
+  const [, middle = 0, down = 0] = /class="socket" transform="translate\((\d+) (\d+)\)"/.exec(source)?.map(Number) ?? []
+  expect([middle, down]).toEqual([from, line])
+  const socket = /class="socket"[^>]* d="([^"]+)"/.exec(source)?.[1] ?? ''
+  const left = middle + Math.min(...[...socket.matchAll(/(-?[\d.]+)[ ,](-?[\d.]+)/g)].map(one => Number(one[1]))) - 0.7
+  expect(Math.abs(left - (width - (title?.x ?? 0))) < 1).toBe(true)
   const worlds = middles(source)
   expect(new Set(worlds.slice(1).map((x, i) => x - (worlds[i] ?? 0))).size).toBe(1)
   // As much room before the first world as between the last and the words, which are about 62 wide.
-  expect(Math.abs((worlds[0] ?? 0) - from - (width - 14 - 62 - (worlds[5] ?? 0))) <= 2).toBe(true)
+  expect(Math.abs((worlds[0] ?? 0) - left - (width - 14 - 62 - (worlds[5] ?? 0))) <= 2).toBe(true)
   expect([...source.matchAll(/class="crown[^>]*><path transform="translate\([\d.]+ ([\d.]+)\)/g)].every(one => Number(one[1]) + 4 < height)).toBe(true)
 })
 

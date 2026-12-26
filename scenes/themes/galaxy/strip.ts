@@ -8,7 +8,8 @@ import { WORLD_DEFS, WORLDS, world } from './worlds'
 
 // The Galaxy strip: six small paper worlds on a straight golden line. A gold star
 // travels along it as the steps are finished, and each world it passes gets a crown.
-// At the end it flies into the last world, which lights up gold.
+// At the end it flies into the last world, which lights up gold. The socket it
+// started from stays behind, unlit, to hold the other end of the line.
 //
 // It moves only while something has just changed, and then a drawing with no motion
 // in it takes over. While Claude works on a step the star also glows a little
@@ -17,17 +18,17 @@ import { WORLD_DEFS, WORLDS, world } from './worlds'
 
 const WIDTH = 826
 const HEIGHT = 56
-/** The line runs along the middle, from as far in on the left as the words are on the right, and ends at the last world. */
+/** The line runs along the middle, from the socket the star starts in to the last world. */
 const LINE = HEIGHT / 2
+/** How far in the socket is on the left, and the words on the right. */
 const EDGE = 14
-const START = EDGE + 1
 /** Where the first world is, and how far apart they are. There is as much room before the first as between the last and the words. */
 const FIRST = 75
 const APART = 123
 const middleOf = (i: number) => FIRST + i * APART
 const END = middleOf(WORLDS.length - 1)
-/** Where the star waits before any step is done. */
-const REST = EDGE + 11
+/** The middle of the socket, where the star waits before any step is done. */
+const REST = EDGE + 10
 /** How far the star can go from the middle of a gap before the next world is in the way. */
 const ROOM = 16
 /** How far the glow behind a world reaches. Any further and the top of the strip would cut it off flat. */
@@ -133,6 +134,8 @@ function draw(now: NamedSteps, { isWorking, isResting }: { isWorking: boolean; i
   const done = passed(at)
   // The last world is lit, and the star is in it.
   const isGrand = done === WORLDS.length
+  // With nothing to do yet the socket is empty. The star lights up in it as Claude starts.
+  const isUnlit = now.steps.length === 0 && !isWorking && failedAt === undefined && !isDim
   const isTravelling = isMoving && !isDim && now.from !== at
   const isGlowing = isWorking && !isResting && !isMoving && hasStep(now)
   const [title, note] = label(now, isWorking)
@@ -142,7 +145,7 @@ function draw(now: NamedSteps, { isWorking, isResting }: { isWorking: boolean; i
     isTravelling && isGrand ? '@keyframes merge{0%,84%{opacity:1}to{opacity:0}}' : '',
     // The line grows with the star, from its own left end.
     isTravelling && at > 0
-      ? `.behind{transform-origin:${START}px 0;animation:grow ${TRAVEL_MS}ms ease-in-out both}@keyframes grow{from{transform:scaleX(${((before - START) / (x - START)).toFixed(3)})}}.new{animation:land ${TRAVEL_MS}ms ease-out both}@keyframes land{0%,55%{opacity:0}}`
+      ? `.behind{transform-origin:${REST}px 0;animation:grow ${TRAVEL_MS}ms ease-in-out both}@keyframes grow{from{transform:scaleX(${((before - REST) / (x - REST)).toFixed(3)})}}.new{animation:land ${TRAVEL_MS}ms ease-out both}@keyframes land{0%,55%{opacity:0}}`
       : '',
     isMoving && isDim ? `.lights{animation:dim ${FAIL_MS}ms ease-out both}@keyframes dim{from{opacity:1}}` : '',
     // Past a failure, the lights come back up as the star moves on.
@@ -198,16 +201,18 @@ function draw(now: NamedSteps, { isWorking, isResting }: { isWorking: boolean; i
     ...WORLDS.slice(0, isGrand ? -1 : undefined).map((_, i) => `<radialGradient id="stardust-halo${i}">${stop(0.3, GLOWS[i] ?? '', 0.4)}${stop(0.7, GLOWS[i] ?? '', 0.15)}${stop(1, GLOWS[i] ?? '', 0)}</radialGradient>`),
     WORLD_DEFS,
     '</defs>',
-    `<path class="track" d="M${START} ${LINE}H${END}" stroke="#94afd2" stroke-opacity="0.22" stroke-width="2.4" stroke-linecap="round"/>`,
+    `<path class="track" d="M${REST} ${LINE}H${END}" stroke="#94afd2" stroke-opacity="0.22" stroke-width="2.4" stroke-linecap="round"/>`,
     `<g class="lights"${isDim ? ` opacity="${DIM}"` : ''}>`,
     at === 0
       ? ''
-      : `<g class="behind" stroke="#f5cb5c" stroke-linecap="round">${[[9, 0.1], [5.5, 0.2], [2.2, 1]].map(([width, opacity]) => `<path d="M${START} ${LINE}H${n(x)}" stroke-opacity="${opacity}" stroke-width="${width}"/>`).join('')}</g>`,
+      : `<g class="behind" stroke="#f5cb5c" stroke-linecap="round">${[[9, 0.1], [5.5, 0.2], [2.2, 1]].map(([width, opacity]) => `<path d="M${REST} ${LINE}H${n(x)}" stroke-opacity="${opacity}" stroke-width="${width}"/>`).join('')}</g>`,
+    // Solid, so that the line starts at its edge.
+    `<path class="socket" transform="translate(${REST} ${LINE})" d="${outline}" fill="#1b2440" stroke="#a08a55" stroke-width="1.4" stroke-linejoin="round"/>`,
     gems,
     worlds,
     done === 0 ? '' : `<g fill="#ffd45e" stroke="#a86a12" stroke-width="0.7" stroke-linejoin="round">${crowns}</g>`,
     // Once it is in the last world there is no star to see, and while it flies there it fades at the end.
-    ...(isGrand && !isTravelling
+    ...(isUnlit || (isGrand && !isTravelling)
       ? []
       : [
           `<g class="star"${isGrand ? ' opacity="0"' : ''}><g transform="translate(${n(x)} ${LINE})">`,
